@@ -1,0 +1,993 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Flight School — Orbital Forge Tutorial</title>
+  <meta name="description" content="Interactive field manual for the Orbital Forge rocket engineering competition: VAB, Blockly flight computer, launch HUD, cameras and judge console." />
+  <link rel="stylesheet" href="css/styles.css" />
+  <script src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js" defer></script>
+  <script src="js/tutorialI18n.js" defer></script>
+</head>
+<body class="tutorial-page">
+  <header class="topbar">
+    <a class="brand" href="index.html" aria-label="Back to portal">
+      <span class="brand-mark"><i data-lucide="rocket"></i></span>
+      <span class="brand-text">
+        <b>ORBITAL FORGE</b>
+        <span>FLIGHT SCHOOL · FIELD MANUAL</span>
+      </span>
+    </a>
+    <div class="spacer"></div>
+    <nav class="top-nav" aria-label="Primary">
+      <a class="nav-link" href="student.html">Studio</a>
+      <a class="nav-link" href="judge.html">Console</a>
+      <a class="nav-link" href="tutorial.html" aria-current="page">Flight School</a>
+    </nav>
+    <button class="lang-btn" id="langToggle" type="button" aria-label="Switch language to Burmese" title="Switch language">
+      <i data-lucide="languages"></i>
+      <span class="lang-seg active" data-lang="en">EN</span>
+      <span class="lang-divider" aria-hidden="true">|</span>
+      <span class="lang-seg" data-lang="my">မြန်မာ</span>
+    </button>
+    <a class="btn btn-ghost btn-sm" href="index.html">
+      <i data-lucide="home"></i><span>Portal</span>
+    </a>
+    <a class="btn btn-primary btn-sm" href="student.html">
+      <i data-lucide="play"></i><span>Launch</span>
+    </a>
+  </header>
+
+  <div class="tutorial-layout">
+    <!-- ================================================================ -->
+    <!--  Sticky table of contents                                        -->
+    <!-- ================================================================ -->
+    <aside class="tutorial-toc" id="tutorialToc" aria-label="Table of contents">
+      <div class="toc-head">
+        <b>Field Manual</b>
+        <span class="toc-sub">OF-TUT-01</span>
+        <button class="toc-close" id="tocClose" aria-label="Close contents">×</button>
+      </div>
+      <nav>
+        <div class="toc-group">
+          <div class="toc-group-label">A · Competition</div>
+          <a class="toc-link" href="#overview"><span class="n">01</span>Overview</a>
+          <a class="toc-link" href="#workflow"><span class="n">02</span>The competition loop</a>
+          <a class="toc-link" href="#quickstart"><span class="n">03</span>Quick-start checklist</a>
+        </div>
+        <div class="toc-group">
+          <div class="toc-group-label">B · Vehicle Assembly</div>
+          <a class="toc-link" href="#vab-guide"><span class="n">04</span>VAB overview</a>
+          <a class="toc-link" href="#vab-assembly"><span class="n">05</span>Drag &amp; drop assembly</a>
+          <a class="toc-link" href="#vab-parts"><span class="n">06</span>Part catalog</a>
+          <a class="toc-link" href="#vab-engine"><span class="n">07</span>Engines &amp; propellant</a>
+          <a class="toc-link" href="#vab-stats"><span class="n">08</span>Live engineering stats</a>
+          <a class="toc-link" href="#vab-tips"><span class="n">09</span>Mission design tips</a>
+        </div>
+        <div class="toc-group">
+          <div class="toc-group-label">C · Flight Computer</div>
+          <a class="toc-link" href="#blockly-guide"><span class="n">10</span>Blockly workspace</a>
+          <a class="toc-link" href="#blockly-blocks"><span class="n">11</span>Block dictionary</a>
+          <a class="toc-link" href="#blockly-sensors"><span class="n">12</span>Telemetry sensors</a>
+          <a class="toc-link" href="#blockly-examples"><span class="n">13</span>Program examples</a>
+          <a class="toc-link sub" href="#example-orbit">Gravity turn</a>
+          <a class="toc-link sub" href="#example-landing">Powered landing</a>
+        </div>
+        <div class="toc-group">
+          <div class="toc-group-label">D · Launch &amp; Flight</div>
+          <a class="toc-link" href="#launch-guide"><span class="n">14</span>Launch console</a>
+          <a class="toc-link" href="#hud-guide"><span class="n">15</span>Flight HUD</a>
+          <a class="toc-link" href="#warp-guide"><span class="n">16</span>Time warp</a>
+          <a class="toc-link" href="#camera-guide"><span class="n">17</span>Camera controls</a>
+        </div>
+        <div class="toc-group">
+          <div class="toc-group-label">E · Judge Console</div>
+          <a class="toc-link" href="#judge-guide"><span class="n">18</span>Running the field</a>
+          <a class="toc-link" href="#scoring-guide"><span class="n">19</span>Scoring &amp; leaderboard</a>
+        </div>
+        <div class="toc-group">
+          <div class="toc-group-label">F · Reference</div>
+          <a class="toc-link" href="#glossary"><span class="n">20</span>Glossary</a>
+        </div>
+      </nav>
+    </aside>
+
+    <!-- ================================================================ -->
+    <!--  Tutorial content                                               -->
+    <!-- ================================================================ -->
+    <main class="tutorial-main">
+      <div class="toc-mobile">
+        <button class="btn btn-ghost btn-sm toc-toggle" id="tocToggle" aria-expanded="false" aria-controls="tutorialToc">
+          <i data-lucide="list"></i><span>Contents</span>
+        </button>
+      </div>
+
+      <section class="tut-hero">
+        <div class="tut-kicker"><i data-lucide="graduation-cap"></i> Flight School · Interactive field manual</div>
+        <h1 data-i18n="heroTitle">Learn to <span>build</span>, <span>code</span> and <span>fly</span> your rocket.</h1>
+        <p class="tut-lead" data-i18n="heroLead">
+          Everything in the Orbital Forge competition in one place: how a round works, every VAB control,
+          the full Blockly dictionary, flight HUD and camera keys, and the judge's evaluation console.
+          Jump to any chapter from the contents, or press the <b>?</b> buttons inside the Studio.
+        </p>
+        <div class="tut-hero-actions">
+          <a class="btn btn-primary btn-sm" href="student.html"><i data-lucide="wrench"></i><span>Open the Studio</span></a>
+          <a class="btn btn-ghost btn-sm" href="judge.html"><i data-lucide="gavel"></i><span>Judge Console</span></a>
+          <a class="btn btn-ghost btn-sm" href="#workflow"><i data-lucide="workflow"></i><span>How a round works</span></a>
+        </div>
+        <div class="tut-hero-stats">
+          <div><b>6</b><span>Rocket parts</span></div>
+          <div><b>4</b><span>Propellants</span></div>
+          <div><b>7</b><span>Telemetry sensors</span></div>
+          <div><b>100×</b><span>Max time warp</span></div>
+          <div><b>1000</b><span>Max score</span></div>
+        </div>
+      </section>
+
+      <!-- ================================================== A · OVERVIEW -->
+      <section class="tut-section" id="overview">
+        <div class="tut-sec-head"><span class="tut-let">A</span><h2>Competition overview</h2></div>
+        <p class="tut-sec-sub">
+          Orbital Forge is a two-role competition. A judge defines a planetary mission room with its physics
+          envelope and rules, teams engineer a launch vehicle and an autonomous flight program, and every
+          submission is re-flown inside the same deterministic simulation so the leaderboard is comparable.
+        </p>
+
+        <div class="tut-grid">
+          <div class="tut-card">
+            <h4><i data-lucide="wrench"></i> Student engineering</h4>
+            <p>Design the rocket in the 3D assembly bay, program the flight computer with aerospace blocks,
+              test-fly the mission, then export a submission file.</p>
+            <ul>
+              <li>Import the official <span class="mono">mission_room.json</span></li>
+              <li>Export <span class="mono">[TeamName]_submission.json</span></li>
+            </ul>
+          </div>
+          <div class="tut-card">
+            <h4><i data-lucide="gavel"></i> Judge mission control</h4>
+            <p>Author the mission room, publish it to the field, import every team file, then run the
+              evaluation arena and publish the leaderboard.</p>
+            <ul>
+              <li>Export <span class="mono">mission_room.json</span></li>
+              <li>Bulk-import <span class="mono">*_submission.json</span></li>
+            </ul>
+          </div>
+          <div class="tut-card">
+            <h4><i data-lucide="trophy"></i> What wins</h4>
+            <p>Mission success first, then remaining propellant, touchdown speed, budget and mass efficiency,
+              and flight time. Maximum score is 1000.</p>
+          </div>
+        </div>
+
+        <div class="tut-callout">
+          <i data-lucide="info"></i>
+          <div><b>Deterministic flights.</b> The judge re-flies your program against the same physics clock used in the Studio,
+            so your test flights are representative of the scored run. Time warp speeds the physics and your program together.</div>
+        </div>
+      </section>
+
+      <!-- ================================================== A · WORKFLOW -->
+      <section class="tut-section" id="workflow">
+        <div class="tut-sec-head"><span class="tut-let">A</span><h2>The competition loop</h2></div>
+        <p class="tut-sec-sub">One round is a three-step loop between the Judge Console and the Student Studio.</p>
+
+        <div class="tut-flow">
+          <div class="tut-step">
+            <span class="num">1</span>
+            <h4>Set the mission room</h4>
+            <span class="who">judge.html</span>
+            <p>Pick the destination (Moon, Mars, Saturn or Custom), tune gravity, pressure, distance,
+              target radius, orbit altitude and transfer Δv. Add budget, mass and touchdown limits.
+              Export <span class="mono">mission_room.json</span> and hand it to the teams.</p>
+          </div>
+          <div class="tut-step">
+            <span class="num">2</span>
+            <h4>Engineer &amp; fly</h4>
+            <span class="who">student.html</span>
+            <p>Import the room, assemble the rocket, write the autonomous program, test-fly in 3D,
+              iterate until the mission is reliable, then export
+              <span class="mono">[TeamName]_submission.json</span>.</p>
+          </div>
+          <div class="tut-step">
+            <span class="num">3</span>
+            <h4>Evaluate the field</h4>
+            <span class="who">judge.html</span>
+            <p>Import every submission, run each flight in the arena (animated or headless),
+              and read the leaderboard: success, fuel, time and touchdown speed.</p>
+          </div>
+        </div>
+
+        <h4 class="tut-subtitle">What travels between the roles</h4>
+        <div class="tut-grid">
+          <div class="tut-card">
+            <h4><i data-lucide="file-json"></i> mission_room.json</h4>
+            <p>Judge → students. The planetary envelope and competition constraints.</p>
+            <pre class="tut-code">{
+  "schema": "orbital-forge/mission/v1",
+  "name": "Artemis Cargo Insertion",
+  "destination": "moon",
+  "gravity": 1.62,
+  "pressure": 0,
+  "orbitAltitudeKm": 100,
+  "transferDeltaV": 1200,
+  "constraints": {
+    "maxBudget": 2500000,
+    "maxMass": 60,
+    "goal": "orbit",
+    "maxTouchdownSpeed": 5
+  }
+}</pre>
+          </div>
+          <div class="tut-card">
+            <h4><i data-lucide="file-up"></i> [Team]_submission.json</h4>
+            <p>Students → judge. Your parts stack, engine configuration, Blockly program and stats.</p>
+            <pre class="tut-code">{
+  "schema": "orbital-forge/submission/v1",
+  "team": "Team Vulcan",
+  "missionId": "mission-artemis-cargo",
+  "mission": { "…": "copy of the room" },
+  "rocket": {
+    "parts": [{ "type": "engine" }, …],
+    "engine": { "fuel": "hydrolox", … }
+  },
+  "program": { "blocks": { … } }
+}</pre>
+          </div>
+        </div>
+
+        <div class="tut-callout tip">
+          <i data-lucide="lightbulb"></i>
+          <div><b>Keep the room in sync.</b> Submissions carry a copy of the room they were built against.
+            If a team designed for a different planet, goal or orbit, the judge flags it as
+            <span class="mono">⚠ other room</span> in the roster.</div>
+        </div>
+      </section>
+
+      <!-- ================================================== A · QUICKSTART -->
+      <section class="tut-section" id="quickstart">
+        <div class="tut-sec-head"><span class="tut-let">A</span><h2>Quick-start checklist</h2></div>
+        <p class="tut-sec-sub">Serve the folder over HTTP (ES modules and fetch do not run from <span class="mono">file://</span>), then follow this path.</p>
+
+        <div class="tut-grid">
+          <div class="tut-card">
+            <h4><i data-lucide="gavel"></i> Judge</h4>
+            <ul>
+              <li>Open <a class="mono" style="color:var(--cyan)" href="judge.html">judge.html</a></li>
+              <li>Set the room physics + constraints</li>
+              <li>Export <span class="mono">mission_room.json</span></li>
+              <li>After the round: import submissions and <b>Evaluate all</b></li>
+            </ul>
+          </div>
+          <div class="tut-card">
+            <h4><i data-lucide="wrench"></i> Student</h4>
+            <ul>
+              <li>Open <a class="mono" style="color:var(--cyan)" href="student.html">student.html</a></li>
+              <li><b>Mission</b> → import the room file</li>
+              <li>Build in the VAB → write the program</li>
+              <li><b>Launch</b> to test, then <b>Export</b></li>
+            </ul>
+          </div>
+          <div class="tut-card">
+            <h4><i data-lucide="wifi-off"></i> Running locally</h4>
+            <p>No build step. Any static server works:</p>
+            <pre class="tut-code">python -m http.server 8000
+# or
+npx serve .</pre>
+            <p class="tut-note">Then open <span class="mono">http://localhost:8000/</span>.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===================================================== B · VAB -->
+      <section class="tut-section" id="vab-guide">
+        <div class="tut-sec-head"><span class="tut-let">B</span><h2>Vehicle Assembly Building (VAB)</h2></div>
+        <p class="tut-sec-sub">
+          The VAB is the left half of the Studio. Build the stack, tune the engine, and watch the
+          engineering numbers update live before spending a single second in flight.
+        </p>
+
+        <div class="tut-grid">
+          <div class="tut-card">
+            <h4><i data-lucide="layers"></i> Left panel</h4>
+            <p>The parts catalog, the vertical stack, and the engine configuration (propellant, nozzle,
+              scale, chamber pressure, reset).</p>
+          </div>
+          <div class="tut-card">
+            <h4><i data-lucide="box"></i> Center 3D bay</h4>
+            <p>Your rocket in real time. Orbit the model with the mouse, or drop parts straight onto it.</p>
+          </div>
+          <div class="tut-card">
+            <h4><i data-lucide="activity"></i> Right panel</h4>
+            <p>Live engineering: Δv, TWR, mass, cost, Isp, burn time, center of mass, readiness and warnings.</p>
+          </div>
+        </div>
+
+        <div class="tut-callout">
+          <i data-lucide="info"></i>
+          <div><b>Mission chip.</b> The top bar always shows the loaded mission name and goal. Use
+            <b>Mission</b> in the header to import a new <span class="mono">mission_room.json</span>;
+            the budget, mass and planet limits in the left panel update immediately.</div>
+        </div>
+
+        <!-- ------------------------------------------- vab-assembly -->
+        <div class="tut-sub" id="vab-assembly">
+          <h3><i data-lucide="mouse-pointer-2"></i> Drag &amp; drop assembly</h3>
+          <p class="tut-hint">
+            The stack is ordered <b>bottom → top</b>: index <span class="mono">01</span> is the base (engine side)
+            and the highest number is the nose. The list is drawn top-down like the rocket itself.
+          </p>
+          <div class="tut-grid">
+            <div class="tut-card">
+              <h4><i data-lucide="plus"></i> Add a part</h4>
+              <ul>
+                <li><b>Drag</b> a catalog card onto the stack list or the 3D bay.</li>
+                <li><b>Click</b> a catalog card for instant add (touch / keyboard friendly).</li>
+              </ul>
+            </div>
+            <div class="tut-card">
+              <h4><i data-lucide="move-vertical"></i> Reorder</h4>
+              <ul>
+                <li>Grab any stack row and drag it <b>up or down</b>.</li>
+                <li>A glowing cyan line shows the exact insertion point.</li>
+                <li>On tablets, <b>long-press</b> a part (≈ 240 ms) to start the drag.</li>
+              </ul>
+            </div>
+            <div class="tut-card">
+              <h4><i data-lucide="chevrons-up-down"></i> Row buttons</h4>
+              <ul>
+                <li><b>⌃ / ⌄</b> move the part one slot (accessible fallback).</li>
+                <li><b>×</b> removes the part from the stack.</li>
+              </ul>
+            </div>
+          </div>
+          <div class="tut-callout tip">
+            <i data-lucide="lightbulb"></i>
+            <div><b>Live sync.</b> Every add, move, remove or drop instantly rebuilds the 3D stack, renumbers stages
+              and recomputes Δv, TWR, mass and center of mass. If a change makes no visual difference, check the warnings.</div>
+          </div>
+        </div>
+
+        <!-- ---------------------------------------------- vab-parts -->
+        <div class="tut-sub" id="vab-parts">
+          <h3><i data-lucide="package"></i> Part catalog</h3>
+          <div class="tut-table-wrap">
+            <table class="tut-table">
+              <thead><tr><th>Part</th><th>Mass</th><th>Cost</th><th>Height</th><th>Role</th></tr></thead>
+              <tbody>
+                <tr><td><b>Nose Cone</b></td><td class="num">180 kg</td><td class="num">$1,200</td><td class="num">3.2 m</td><td>Cuts drag through the lower atmosphere. Needs to sit at the very top.</td></tr>
+                <tr><td><b>Command Pod</b></td><td class="num">1,350 kg</td><td class="num">$14,000</td><td class="num">2.2 m</td><td>Crew capsule and flight-computer host. Required for mission certification.</td></tr>
+                <tr><td><b>Cryo Tank</b></td><td class="num">980 kg</td><td class="num">$3,400</td><td class="num">5.4 m</td><td>Holds 9 t of propellant for the stage it sits in. Tank count drives Δv.</td></tr>
+                <tr><td><b>Interstage</b></td><td class="num">160 kg</td><td class="num">$1,400</td><td class="num">0.7 m</td><td>Decoupler: closes a stage so everything below it can be jettisoned.</td></tr>
+                <tr><td><b>Rocket Engine</b></td><td class="num">850 kg × scale</td><td class="num">$11,000 +</td><td class="num">2.6 m</td><td>Thrust generator. Base 900 kN vacuum, scaled by nozzle, pressure and fuel.</td></tr>
+                <tr><td><b>Landing Legs</b></td><td class="num">210 kg</td><td class="num">$2,800</td><td class="num">1.0 m</td><td>When deployed, raises the safe touchdown limit to the room maximum (default 5 m/s) instead of 2.5 m/s.</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="tut-callout warn">
+            <i data-lucide="triangle-alert"></i>
+            <div><b>Certification needs a pod.</b> Without a Command Pod the readiness badge shows warnings and mission control cannot certify the flight. Engines and tanks alone are not a spacecraft.</div>
+          </div>
+        </div>
+
+        <!-- --------------------------------------------- vab-engine -->
+        <div class="tut-sub" id="vab-engine">
+          <h3><i data-lucide="flame"></i> Engine &amp; propellant configuration</h3>
+
+          <h4>Propellant chemistry</h4>
+          <div class="tut-table-wrap">
+            <table class="tut-table">
+              <thead><tr><th>Fuel</th><th>Isp SL</th><th>Isp vac</th><th>Thrust ×</th><th>Cost / kg</th><th>Trade-off</th></tr></thead>
+              <tbody>
+                <tr class="hl"><td><b>Hydrolox</b> <span class="tut-unit">LH2/LOX</span></td><td class="num">366 s</td><td class="num">452 s</td><td class="num">1.00</td><td class="num">$12</td><td>Highest efficiency, expensive, low density. Best for vacuum upper stages.</td></tr>
+                <tr><td><b>Kerolox</b> <span class="tut-unit">RP-1/LOX</span></td><td class="num">289 s</td><td class="num">311 s</td><td class="num">1.16</td><td class="num">$4</td><td>Dense and cheap with the best sea-level thrust. Great first stage.</td></tr>
+                <tr><td><b>Methalox</b> <span class="tut-unit">CH4/LOX</span></td><td class="num">330 s</td><td class="num">363 s</td><td class="num">1.05</td><td class="num">$7</td><td>Balanced efficiency, density and cost. A safe all-rounder.</td></tr>
+                <tr><td><b>Solid</b> <span class="tut-unit">APCP</span></td><td class="num">235 s</td><td class="num">250 s</td><td class="num">1.38</td><td class="num">$3</td><td>Punchy and cheap but inefficient, and it cannot throttle deeply.</td></tr>
+              </tbody>
+            </table>
+          </div>
+
+          <h4>Nozzle type</h4>
+          <div class="tut-table-wrap">
+            <table class="tut-table">
+              <thead><tr><th>Nozzle</th><th>Isp ×</th><th>Thrust ×</th><th>Sea-level ×</th><th>Extra cost</th><th>When to use</th></tr></thead>
+              <tbody>
+                <tr><td><b>Bell</b></td><td class="num">1.00</td><td class="num">1.00</td><td class="num">1.00</td><td class="num">$0</td><td>Efficient at one altitude. The default, great for vacuum upper stages.</td></tr>
+                <tr><td><b>Delta</b></td><td class="num">0.97</td><td class="num">1.07</td><td class="num">0.98</td><td class="num">$12,000</td><td>Compact, high thrust. Good when you need more liftoff push.</td></tr>
+                <tr><td><b>Aerospike</b></td><td class="num">1.02</td><td class="num">0.93</td><td class="num">1.03</td><td class="num">$26,000</td><td>Compensates across altitudes. Best in thick atmospheres (Saturn, custom high-pressure rooms).</td></tr>
+              </tbody>
+            </table>
+          </div>
+
+          <h4>Engine scale &amp; chamber pressure</h4>
+          <div class="tut-grid">
+            <div class="tut-card">
+              <h4><i data-lucide="maximize-2"></i> Engine scale · 50–150%</h4>
+              <p>Scales the engine. Thrust grows with the square of scale; dry mass grows slightly faster
+                (≈ scale<sup>2.1</sup>) and cost with scale². Bigger engines lift heavier rockets but eat mass
+                and budget.</p>
+            </div>
+            <div class="tut-card">
+              <h4><i data-lucide="gauge"></i> Chamber pressure · 1–25 MPa</h4>
+              <p>Higher pressure raises thrust (≈ pressure<sup>0.55</sup>) and improves Isp logarithmically,
+                but adds engine mass and cost. 7 MPa is the neutral default.</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- ---------------------------------------------- vab-stats -->
+        <div class="tut-sub" id="vab-stats">
+          <h3><i data-lucide="activity"></i> Live engineering stats</h3>
+          <div class="tut-table-wrap">
+            <table class="tut-table">
+              <thead><tr><th>Readout</th><th>Meaning</th><th>What to aim for</th></tr></thead>
+              <tbody>
+                <tr><td><b>Total Δv</b></td><td>Ideal velocity change, summed per stage with the Tsiolkovsky equation using vacuum Isp.</td><td>At least the <b>Required Δv</b> row, with margin.</td></tr>
+                <tr><td><b>Liftoff TWR</b></td><td>Thrust-to-weight at sea level: liftoff thrust ÷ (mass × g₀).</td><td><b>&gt; 1.0</b> just to leave the pad; 1.3–2.5 flies well; above 4.5 warns about structural loads.</td></tr>
+                <tr><td><b>Isp SL / vac</b></td><td>Specific impulse at sea level and in vacuum (seconds). Higher = more efficient.</td><td>Vacuum stages care about Isp vac; first stages care about SL thrust.</td></tr>
+                <tr><td><b>Wet / dry mass</b></td><td>Full mass including propellant, and empty mass.</td><td>Stay under the room's max wet mass.</td></tr>
+                <tr><td><b>Center of mass</b></td><td>Wet center of mass measured from the stack base, plus its percentage of stack height.</td><td>Lower is more stable; upper stages shift it upward.</td></tr>
+                <tr><td><b>Thrust (vac)</b></td><td>Total vacuum thrust of the first stage's engines.</td><td>Enough for TWR &gt; 1 on the launch body.</td></tr>
+                <tr><td><b>Burn time</b></td><td>Total propellant ÷ total flow across powered stages.</td><td>Shorter burns need higher thrust; time warp makes long burns painless.</td></tr>
+                <tr><td><b>Total cost</b></td><td>Parts + propellant + engine configuration.</td><td>Under the room budget.</td></tr>
+                <tr><td><b>Required Δv</b></td><td>Mission estimate for the goal: orbit ≈ ascent + 400 m/s; landing adds transfer + 150 m/s + 1,800 m/s descent; round-trip adds a return leg.</td><td>Treat it as a floor, not a guarantee.</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="tut-callout">
+            <i data-lucide="badge-check"></i>
+            <div><b>Readiness badge.</b> <span class="mono">FLIGHT READY</span> means no warnings: engine, pod, propellant,
+              TWR, budget, mass and Δv all pass. <span class="mono">CHECK WARNINGS</span> lists exactly what to fix below the stats.</div>
+          </div>
+        </div>
+
+        <!-- ------------------------------------------------ vab-tips -->
+        <div class="tut-sub" id="vab-tips">
+          <h3><i data-lucide="target"></i> Mission-specific design tips</h3>
+          <div class="tut-tabs" data-tabs>
+            <div class="tab-btns" role="tablist" aria-label="Mission design tips">
+              <button class="tab-btn active" data-tab="tip-moon" role="tab" aria-selected="true">Moon</button>
+              <button class="tab-btn" data-tab="tip-mars" role="tab" aria-selected="false">Mars</button>
+              <button class="tab-btn" data-tab="tip-saturn" role="tab" aria-selected="false">Saturn</button>
+              <button class="tab-btn" data-tab="tip-round" role="tab" aria-selected="false">Round trip</button>
+            </div>
+            <div class="tab-panel active" id="tip-moon" role="tabpanel">
+              <p><b>The Moon · 1.62 m/s² · 0 kPa · no atmosphere.</b></p>
+              <p>Liftoff still happens from Earth (9.81 m/s², 101.325 kPa), so your first stage must fight full Earth gravity and drag. After the transfer burn you descend onto the Moon, where there is no drag and very little gravity.</p>
+              <ul class="tut-list">
+                <li><b>Two-stage design:</b> a high-thrust Kerolox first stage for Earth liftoff, and a lightweight vacuum-optimized Hydrolox upper stage for transfer and landing.</li>
+                <li><b>Landing legs</b> on the descent stage: they raise the touchdown limit from 2.5 m/s to the room maximum (5 m/s by default).</li>
+                <li>No atmosphere means no drag to slow you down: plan a powered descent with plenty of Δv.</li>
+                <li>Your upper-stage engine is often far more powerful than lunar gravity needs, so descent throttle will be low.</li>
+              </ul>
+            </div>
+            <div class="tab-panel" id="tip-mars" role="tabpanel">
+              <p><b>Mars · 3.71 m/s² · 0.61 kPa.</b></p>
+              <p>Thin atmosphere: some drag on the way down, but nothing that will land you. Gravity is more than twice the Moon's, so descent burns are hungrier.</p>
+              <ul class="tut-list">
+                <li>Budget extra descent Δv compared with the Moon.</li>
+                <li>Keep TWR on the descent stage comfortably above 1 in Martian gravity, or your final burn will not arrest the fall.</li>
+                <li>Aerospike nozzles are a reasonable compromise across the pressure change from Earth to Mars.</li>
+              </ul>
+            </div>
+            <div class="tab-panel" id="tip-saturn" role="tabpanel">
+              <p><b>Saturn · 10.44 m/s² · 140 kPa.</b></p>
+              <p>Heavy gravity and a thick atmosphere. Standard bell nozzles lose efficiency at high ambient pressure, and your rocket needs serious thrust just to hover, let alone land.</p>
+              <ul class="tut-list">
+                <li><b>Aerospike nozzles</b> compensate across altitudes and are the recommended pick.</li>
+                <li>Bring high-thrust engines and more stages, and reserve extra Δv.</li>
+                <li>Drag helps on descent but heats the structure: keep the descent profile controlled.</li>
+              </ul>
+            </div>
+            <div class="tab-panel" id="tip-round" role="tabpanel">
+              <p><b>Round-Trip · land, then return to Earth.</b></p>
+              <p>The simulation reserves the return leg at touchdown: transfer Δv again plus 900 m/s for the return. If the remaining propellant cannot cover it, the flight fails even after a safe landing.</p>
+              <ul class="tut-list">
+                <li>Reserve fuel after landing: extra tanks on the ascent stage are cheaper than a failed return.</li>
+                <li>Keep the descent stage light so the return burn has less mass to push.</li>
+                <li>Test the whole loop in the Studio before exporting.</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================================================= C · BLOCKLY -->
+      <section class="tut-section" id="blockly-guide">
+        <div class="tut-sec-head"><span class="tut-let">C</span><h2>Blockly flight computer</h2></div>
+        <p class="tut-sec-sub">
+          Your program is the rocket's autopilot. It runs on the same simulation clock as the physics,
+          so a <span class="mono">wait 3 seconds</span> block waits three simulated seconds, faster at time warp.
+        </p>
+
+        <div class="tut-grid">
+          <div class="tut-card">
+            <h4><i data-lucide="blocks"></i> Toolbox</h4>
+            <p>Four categories: <b>Flight</b> (commands), <b>Sensors</b> (values), <b>Logic</b> (if / compare / and-or-not) and <b>Math</b> (numbers, arithmetic).</p>
+          </div>
+          <div class="tut-card">
+            <h4><i data-lucide="move"></i> Workspace</h4>
+            <p>Drag blocks from the flyout, snap them under each other, and use the zoom controls or mouse wheel. The trash can deletes a block.</p>
+          </div>
+          <div class="tut-card">
+            <h4><i data-lucide="sparkles"></i> Starter program</h4>
+            <p>Loads a known-good ascent to the 100 km default orbit: throttle 100, pitch 0 → 35 → 60 at 40/80/95 km, throttle 55 for 3 s, then 0.</p>
+          </div>
+        </div>
+
+        <div class="tut-callout">
+          <i data-lucide="play"></i>
+          <div><b>Run flight</b> compiles the workspace and launches immediately. If you have not opened the Flight Computer tab yet, the app compiles the starter program headlessly, so the first launch always has a valid autopilot.</div>
+        </div>
+
+        <!-- ------------------------------------------- blockly-blocks -->
+        <div class="tut-sub" id="blockly-blocks">
+          <h3><i data-lucide="book-open"></i> Block-by-block dictionary</h3>
+
+          <details class="tut-acc" open>
+            <summary><span class="blk blk-flight">Flight</span> Flight control blocks <span class="chev">›</span></summary>
+            <div class="acc-body">
+              <div class="tut-table-wrap">
+                <table class="tut-table">
+                  <thead><tr><th>Block</th><th>Parameters</th><th>What it does</th></tr></thead>
+                  <tbody>
+                    <tr><td><b>set throttle to %</b></td><td class="num">0–100</td><td>Throttle command for the active engines. Thrust and Isp interpolate with ambient pressure.</td></tr>
+                    <tr><td><b>set pitch angle to °</b></td><td class="num">−20…90</td><td>0° points straight up, 90° points horizontal. A gradual increase is how you do a gravity turn.</td></tr>
+                    <tr><td><b>activate next stage</b></td><td>—</td><td>Fires the decoupler and ignites the next stage. Also happens automatically when a stage runs dry.</td></tr>
+                    <tr><td><b>landing legs deploy / stow</b></td><td class="num">deploy | stow</td><td>Deployed legs raise the safe touchdown limit to the room maximum (default 5 m/s) and add a little drag.</td></tr>
+                    <tr><td><b>wait N seconds</b></td><td class="num">0–600 s</td><td>Pauses the program for a fixed simulated time.</td></tr>
+                    <tr><td><b>wait until sensor op value</b></td><td class="num">&gt; ≥ &lt; ≤</td><td>Blocks the program until the chosen sensor satisfies the comparison. The workhorse of autonomous flight.</td></tr>
+                    <tr><td><b>log message</b></td><td>text</td><td>Writes a line to the mission telemetry log.</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </details>
+
+          <details class="tut-acc">
+            <summary><span class="blk blk-sensor">Sensors</span> Telemetry sensor blocks <span class="chev">›</span></summary>
+            <div class="acc-body">
+              <p>Sensor blocks are values: snap them into comparisons, math, or the <span class="mono">wait until</span> block's inputs where available.</p>
+              <div class="tut-table-wrap">
+                <table class="tut-table">
+                  <thead><tr><th>Sensor</th><th>Unit</th><th>Use it for</th></tr></thead>
+                  <tbody>
+                    <tr><td><b>altitude</b></td><td class="num">m</td><td>Altitude above the active body's surface.</td></tr>
+                    <tr><td><b>vertical speed</b></td><td class="num">m/s</td><td>Positive climbing, negative falling. The key number for landings.</td></tr>
+                    <tr><td><b>fuel</b></td><td class="num">%</td><td>Propellant remaining across all stages.</td></tr>
+                    <tr><td><b>distance to target</b></td><td class="num">km</td><td>Remaining distance to the mission waypoint.</td></tr>
+                    <tr><td><b>local gravity</b></td><td class="num">m/s²</td><td>Gravity at the current altitude.</td></tr>
+                    <tr><td><b>pressure</b></td><td class="num">kPa</td><td>Ambient pressure at the current altitude.</td></tr>
+                    <tr><td><b>phase</b></td><td class="num">0–4</td><td>0 pad, 1 ascent, 2 transfer, 3 descent, 4 complete. Great for gating descent logic.</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </details>
+
+          <details class="tut-acc">
+            <summary><span class="blk blk-logic">Logic</span> Logic &amp; <span class="blk blk-math">Math</span> blocks <span class="chev">›</span></summary>
+            <div class="acc-body">
+              <p><b>Logic:</b> <span class="mono">if / else</span>, comparisons (<span class="mono">= ≠ &lt; ≤ &gt; ≥</span>), <span class="mono">and / or</span>, <span class="mono">not</span>, <span class="mono">true / false</span>.</p>
+              <p><b>Math:</b> number literals and arithmetic (<span class="mono">+ − × ÷ ^</span>).</p>
+              <p>The toolbox has no loop blocks, so repeated decisions are written as a sequence of <span class="mono">wait until</span> + command pairs (an unrolled ladder), or with <span class="mono">if</span> blocks placed where the check should happen.</p>
+            </div>
+          </details>
+        </div>
+
+        <!-- ------------------------------------------ blockly-sensors -->
+        <div class="tut-sub" id="blockly-sensors">
+          <h3><i data-lucide="radio"></i> How sensors behave</h3>
+          <div class="tut-grid">
+            <div class="tut-card">
+              <h4><i data-lucide="clock"></i> Sampled every tick</h4>
+              <p>Sensor values are read from the live simulation each program tick, so they react instantly to staging, throttle and the body you are near.</p>
+            </div>
+            <div class="tut-card">
+              <h4><i data-lucide="globe-2"></i> They change with the body</h4>
+              <p>Altitude, gravity and pressure refer to the <b>active body</b>: Earth during ascent, the target planet during descent.</p>
+            </div>
+            <div class="tut-card">
+              <h4><i data-lucide="shield-check"></i> Wait blocks are safe</h4>
+              <p>A <span class="mono">wait until</span> that never becomes true simply stalls until the mission clock expires. Always make sure a condition can eventually be reached.</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- ----------------------------------------- blockly-examples -->
+        <div class="tut-sub" id="blockly-examples">
+          <h3><i data-lucide="code"></i> Program examples</h3>
+          <p class="tut-hint">Read the recipes top to bottom. Use the copy button to keep the text beside you while assembling the blocks.</p>
+          <div class="tut-sub" id="example-orbit" style="margin-top:20px">
+            <h4 class="example-title"><i data-lucide="orbit"></i> Example 1 · Liftoff &amp; gravity turn (orbit insertion)</h4>
+            <div class="recipe">
+              <div class="recipe-head"><b>Generic ascent template</b><button class="copy-btn" data-copy="recipe-orbit-text">Copy</button></div>
+              <div class="recipe-step"><span class="rn">1</span><div class="rc"><span class="blk blk-flight">set throttle to 100 %</span></div></div>
+              <div class="recipe-step"><span class="rn">2</span><div class="rc"><span class="blk blk-flight">wait until altitude (m) &gt; 1000</span></div></div>
+              <div class="recipe-step"><span class="rn">3</span><div class="rc"><span class="blk blk-flight">set pitch angle to 45 °</span><small>start the gravity turn</small></div></div>
+              <div class="recipe-step"><span class="rn">4</span><div class="rc"><span class="blk blk-flight">wait until fuel (%) &lt; 5</span></div></div>
+              <div class="recipe-step"><span class="rn">5</span><div class="rc"><span class="blk blk-flight">activate next stage</span></div></div>
+            </div>
+            <div class="sr-only" id="recipe-orbit-text">set throttle to 100
+wait until altitude (m) > 1000
+set pitch angle to 45
+wait until fuel (%) < 5
+activate next stage</div>
+
+            <div class="tut-callout tip">
+              <i data-lucide="lightbulb"></i>
+              <div><b>Starter program.</b> The built-in starter (the <b>Starter program</b> button) is a more reliable ascent:
+                throttle 100 and pitch 0, then pitch 35 at 40 km, 60 at 80 km, throttle 55 at 95 km, wait 3 s, throttle 0.
+                It reaches the default 100 km orbit with roughly 13% propellant left.</div>
+            </div>
+            <div class="tut-callout warn">
+              <i data-lucide="triangle-alert"></i>
+              <div><b>Staging on fuel &lt; 5% is a blunt heuristic.</b> A stage may run dry mid-burn, so the engine auto-stages anyway.
+                Prefer altitude or vertical-speed milestones when you want a controlled staging point, and keep pitch changes gradual to avoid fighting gravity sideways.</div>
+            </div>
+          </div>
+
+          <div class="tut-sub" id="example-landing" style="margin-top:22px">
+            <h4 class="example-title"><i data-lucide="arrow-down-to-line"></i> Example 2 · Powered moon landing (braking burn + hover slam)</h4>
+            <div class="recipe">
+              <div class="recipe-head"><b>Descent guidance template</b><button class="copy-btn" data-copy="recipe-landing-text">Copy</button></div>
+              <div class="recipe-step"><span class="rn">1</span><div class="rc"><span class="blk blk-flight">wait until phase &gt; 2</span><small>transfer done, descent interface at 12 km</small></div></div>
+              <div class="recipe-step"><span class="rn">2</span><div class="rc"><span class="blk blk-flight">set pitch angle to 0 °</span><small>stay vertical</small></div></div>
+              <div class="recipe-step"><span class="rn">3</span><div class="rc"><span class="blk blk-flight">set throttle to 0 %</span><small>let it fall and build speed</small></div></div>
+              <div class="recipe-step"><span class="rn">4</span><div class="rc"><span class="blk blk-flight">wait until altitude (m) &lt; 3000</span></div></div>
+              <div class="recipe-step"><span class="rn">5</span><div class="rc"><span class="blk blk-flight">set throttle to 100 %</span><small>braking burn</small></div></div>
+              <div class="recipe-step"><span class="rn">6</span><div class="rc"><span class="blk blk-flight">wait until vertical speed (m/s) &gt; -25</span></div></div>
+              <div class="recipe-step"><span class="rn">7</span><div class="rc"><span class="blk blk-flight">set throttle to 65 %</span></div></div>
+              <div class="recipe-step"><span class="rn">8</span><div class="rc"><span class="blk blk-flight">wait until altitude (m) &lt; 500</span></div></div>
+              <div class="recipe-step"><span class="rn">9</span><div class="rc"><span class="blk blk-flight">landing legs deploy</span><small>below 500 m</small></div></div>
+              <div class="recipe-step"><span class="rn">10</span><div class="rc"><span class="blk blk-flight">wait until vertical speed (m/s) &lt; -5</span></div></div>
+              <div class="recipe-step"><span class="rn">11</span><div class="rc"><span class="blk blk-flight">set throttle to 80 %</span><small>arrest the fall</small></div></div>
+              <div class="recipe-step"><span class="rn">12</span><div class="rc"><span class="blk blk-flight">wait until altitude (m) &lt; 100</span></div></div>
+              <div class="recipe-step"><span class="rn">13</span><div class="rc"><span class="blk blk-flight">set throttle to 60 %</span></div></div>
+              <div class="recipe-step"><span class="rn">14</span><div class="rc"><span class="blk blk-flight">wait until altitude (m) &lt; 10</span></div></div>
+              <div class="recipe-step"><span class="rn">15</span><div class="rc"><span class="blk blk-flight">set throttle to 0 %</span><small>touchdown</small></div></div>
+            </div>
+            <div class="sr-only" id="recipe-landing-text">wait until phase > 2
+set pitch angle to 0
+set throttle to 0
+wait until altitude (m) < 3000
+set throttle to 100
+wait until vertical speed (m/s) > -25
+set throttle to 65
+wait until altitude (m) < 500
+landing legs deploy
+wait until vertical speed (m/s) < -5
+set throttle to 80
+wait until altitude (m) < 100
+set throttle to 60
+wait until altitude (m) < 10
+set throttle to 0</div>
+
+            <div class="tut-callout warn">
+              <i data-lucide="triangle-alert"></i>
+              <div><b>Throttle percentages are vehicle-specific.</b> A single engine is often vastly more powerful than lunar gravity requires, so a light lander may hover at only a few percent, while a heavy, fully-fuelled lander might need the 60–80% range. Treat these numbers as a starting point and tune in 5–10% steps between test flights. Watch <b>vertical speed</b>: it must be gentler than −5 m/s at contact (and legs are what allow up to the room limit instead of 2.5 m/s).</div>
+            </div>
+            <div class="tut-callout tip">
+              <i data-lucide="lightbulb"></i>
+              <div><b>Why the braking burn?</b> From 12 km the lander enters descent at about −32 m/s and accelerates. The full-throttle segment kills most of that speed; the later steps only trim the final metres. If your lander climbs during the burn, reduce the percentage; if it is still falling fast near the ground, increase it.</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================================================== D · LAUNCH -->
+      <section class="tut-section" id="launch-guide">
+        <div class="tut-sec-head"><span class="tut-let">D</span><h2>Launch &amp; mission flight</h2></div>
+        <p class="tut-sec-sub">
+          The third Studio tab flies your rocket in 3D. The physics clock, your Blockly program and the HUD
+          all run together, so what you see is exactly what the judge will re-run.
+        </p>
+
+        <div class="tut-grid">
+          <div class="tut-card">
+            <h4><i data-lucide="rocket"></i> Launch</h4>
+            <p>Compiles the current program (or the starter), resets the sim and ignites. Disabled while flying.</p>
+          </div>
+          <div class="tut-card">
+            <h4><i data-lucide="square"></i> Abort</h4>
+            <p>Range-safety cutoff: ends the flight as failed so you can inspect the telemetry.</p>
+          </div>
+          <div class="tut-card">
+            <h4><i data-lucide="rotate-ccw"></i> Reset</h4>
+            <p>Clears the run and returns the rocket to the pad with the result overlay hidden.</p>
+          </div>
+        </div>
+
+        <h4 class="tut-h4">Mission phases</h4>
+        <div class="tut-table-wrap">
+          <table class="tut-table">
+            <thead><tr><th>Phase</th><th>What happens</th></tr></thead>
+            <tbody>
+              <tr><td><b>prelaunch</b></td><td>On the pad, engines idle, program not yet running.</td></tr>
+              <tr><td><b>ascent</b></td><td>Powered flight from the launch body. For orbit goals, success is declared when the target altitude is reached.</td></tr>
+              <tr><td><b>transfer</b></td><td>For landing / round-trip rooms: a transfer injection burn is deducted from the propellant, then a short coast to the target approach interface.</td></tr>
+              <tr><td><b>descent</b></td><td>The scene switches to the target body and the terminal descent starts at 12 km (about −32 m/s initial). Your program must arrest the fall.</td></tr>
+              <tr><td><b>complete</b></td><td>Success or failure is fixed. The result overlay appears with score, fuel and flight time.</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="tut-callout">
+          <i data-lucide="flag"></i>
+          <div><b>Touchdown rules.</b> With landing legs deployed you may touch down up to the room limit (5 m/s by default); without legs the limit is 2.5 m/s (or the room limit if lower). Horizontal speed must be under 6 m/s. For round trips, enough propellant must remain after landing to reserve the return leg or the flight fails.</div>
+        </div>
+
+        <!-- -------------------------------------------------- hud-guide -->
+        <div class="tut-sub" id="hud-guide">
+          <h3><i data-lucide="monitor-check"></i> Reading the Flight HUD</h3>
+          <div class="tut-table-wrap">
+            <table class="tut-table">
+              <thead><tr><th>HUD element</th><th>Meaning</th></tr></thead>
+              <tbody>
+                <tr><td><b>Status pill</b></td><td>PAD, IN FLIGHT, SUCCESS or FAILED, with a colored dot.</td></tr>
+                <tr><td><b>Phase</b></td><td>The current mission phase from the table above.</td></tr>
+                <tr><td><b>Program</b></td><td>IDLE, RUNNING, COMPLETE or ERROR for your Blockly program.</td></tr>
+                <tr><td><b>Mission progress</b></td><td>Overall progress bar: ascent, transfer, descent.</td></tr>
+                <tr><td><b>Altitude</b></td><td>Height above the active body (m or km).</td></tr>
+                <tr><td><b>Vertical speed</b></td><td>Positive climbing, negative falling. Turns amber when falling fast.</td></tr>
+                <tr><td><b>Fuel remaining</b></td><td>Percent across all stages. Amber below 30%, red below 10%.</td></tr>
+                <tr><td><b>Throttle</b></td><td>Current engine command.</td></tr>
+                <tr><td><b>Local gravity</b></td><td>Gravity at the current altitude (m/s²).</td></tr>
+                <tr><td><b>Distance to target</b></td><td>Remaining distance to the mission waypoint (km).</td></tr>
+                <tr><td><b>Telemetry log</b></td><td>Timestamped events: staging, burns, warnings and your <span class="mono">log</span> blocks.</td></tr>
+                <tr><td><b>Mission clock</b></td><td>Simulated time since launch (T+mm:ss).</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="tut-callout">
+            <i data-lucide="trophy"></i>
+            <div><b>Result overlay.</b> On completion it shows score, fuel left, flight time and the outcome text, with <b>Fly again</b>, <b>Export</b> and <b>Telemetry</b> actions.</div>
+          </div>
+        </div>
+
+        <!-- ------------------------------------------------- warp-guide -->
+        <div class="tut-sub" id="warp-guide">
+          <h3><i data-lucide="timer"></i> Time warp</h3>
+          <p class="tut-hint">Buttons <span class="kbd">1×</span> <span class="kbd">5×</span> <span class="kbd">20×</span> <span class="kbd">100×</span> accelerate the simulation clock.</p>
+          <div class="tut-grid">
+            <div class="tut-card"><h4><i data-lucide="rabbit"></i> Both clocks speed up</h4><p>Physics and your program run on the same clock, so <span class="mono">wait 10 seconds</span> and a 10-second burn both compress at 100×. Nothing about the flight result changes, only how fast you watch it.</p></div>
+            <div class="tut-card"><h4><i data-lucide="telescope"></i> When to warp</h4><p>Use high warp for long transfer coasts and waiting on orbit altitude; drop back to 1× for the terminal descent so you can react and watch the touchdown.</p></div>
+            <div class="tut-card"><h4><i data-lucide="gauge"></i> Frame budget</h4><p>Each frame advances up to ~2.4 simulated seconds in small internal steps, so high warp stays stable instead of skipping physics.</p></div>
+          </div>
+        </div>
+
+        <!-- ----------------------------------------------- camera-guide -->
+        <div class="tut-sub" id="camera-guide">
+          <h3><i data-lucide="video"></i> 3D camera controls</h3>
+          <p class="tut-hint">The flight camera is a full orbit control. It never snaps back while you drag.</p>
+          <div class="tut-table-wrap">
+            <table class="tut-table">
+              <thead><tr><th>Input</th><th>Action</th></tr></thead>
+              <tbody>
+                <tr><td><span class="kbd">Left-drag</span></td><td>Orbit 360° around the current target.</td></tr>
+                <tr><td><span class="kbd">Scroll</span> / <span class="kbd">Pinch</span></td><td>Zoom from close-up inspection to a full trajectory view.</td></tr>
+                <tr><td><span class="kbd">Right-drag</span></td><td>Pan the view sideways/vertically.</td></tr>
+                <tr><td><span class="kbd">Touch</span></td><td>One finger rotates, two fingers pinch-zoom and pan (tablets).</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <h4>Camera presets</h4>
+          <div class="tut-grid">
+            <div class="tut-card">
+              <h4><i data-lucide="crosshair"></i> Follow rocket</h4>
+              <p>The controls target tracks the rocket's moving position every frame while your custom angle, pan and zoom distance are preserved. The camera follows the vehicle without fighting your mouse.</p>
+            </div>
+            <div class="tut-card">
+              <h4><i data-lucide="globe-2"></i> Planet / orbit overview</h4>
+              <p>Smoothly repositions the target on the body so you can see the whole Earth-to-target picture and your altitude on it.</p>
+            </div>
+            <div class="tut-card">
+              <h4><i data-lucide="map-pin"></i> Launchpad view</h4>
+              <p>Frames the pad and the stack on the ground for a pre-launch inspection or a clean liftoff shot.</p>
+            </div>
+          </div>
+          <div class="tut-callout tip">
+            <i data-lucide="lightbulb"></i>
+            <div><b>Preset buttons tween</b> for about 0.75 s (skipped if reduced motion is on). Grabbing the camera mid-tween cancels it and hands control back to you.</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===================================================== E · JUDGE -->
+      <section class="tut-section" id="judge-guide">
+        <div class="tut-sec-head"><span class="tut-let">E</span><h2>Judge console</h2></div>
+        <p class="tut-sec-sub">
+          The Judge Console authors the mission room, collects the field's submissions and runs the
+          evaluation arena. Everything a team flies is re-simulated here.
+        </p>
+
+        <div class="tut-grid">
+          <div class="tut-card">
+            <h4><i data-lucide="globe-2"></i> Mission room</h4>
+            <p>Destination preset plus the full physics envelope: gravity, surface pressure, distance,
+              target radius, target orbit altitude and transfer Δv.</p>
+          </div>
+          <div class="tut-card">
+            <h4><i data-lucide="scale"></i> Competition rules</h4>
+            <p>Max budget, max wet mass, goal (orbit, landing, round-trip) and max safe touchdown speed.</p>
+          </div>
+          <div class="tut-card">
+            <h4><i data-lucide="users"></i> Field roster</h4>
+            <p>Bulk-import submissions, inspect each team's rocket, and flag entries that were authored in another room.</p>
+          </div>
+        </div>
+
+        <h4 class="tut-h4">The room builder, field by field</h4>
+        <div class="tut-table-wrap">
+          <table class="tut-table">
+            <thead><tr><th>Field</th><th>What it controls</th></tr></thead>
+            <tbody>
+              <tr><td><b>Mission name / author</b></td><td>Identity shown to students in the mission chip and saved in the exported room.</td></tr>
+              <tr><td><b>Destination preset</b></td><td>Moon, Mars, Saturn or Custom Planet. Sets the starting gravity, pressure, distance, radius, orbit and transfer defaults.</td></tr>
+              <tr><td><b>Gravity</b> (m/s²)</td><td>Target-body surface gravity used during descent and landing.</td></tr>
+              <tr><td><b>Surface pressure</b> (kPa)</td><td>Atmospheric pressure at the target surface. Affects drag and engine Isp interpolation.</td></tr>
+              <tr><td><b>Distance</b> (km)</td><td>Planet-to-planet distance used for the transfer and the distance-to-target telemetry.</td></tr>
+              <tr><td><b>Target radius</b> (km)</td><td>Body radius during descent.</td></tr>
+              <tr><td><b>Orbit altitude</b> (km)</td><td>Ascent target altitude; the transfer begins once it is reached for landing goals.</td></tr>
+              <tr><td><b>Transfer Δv</b> (m/s)</td><td>Propellant deducted for the transfer injection burn (and again for the return leg on round trips).</td></tr>
+              <tr><td><b>Goal</b></td><td>Orbit insertion, safe landing, or round-trip to Earth.</td></tr>
+              <tr><td><b>Max budget</b> ($)</td><td>Cost ceiling for a design. Overspend adds a warning and lowers the budget score.</td></tr>
+              <tr><td><b>Max wet mass</b> (t)</td><td>Mass ceiling for a design.</td></tr>
+              <tr><td><b>Max touchdown speed</b> (m/s)</td><td>The safe landing limit; landing legs allow up to this value.</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h4 class="tut-h4">Running the evaluation</h4>
+        <div class="tut-flow" style="grid-template-columns:repeat(3,minmax(0,1fr))">
+          <div class="tut-step"><span class="num">1</span><h4>Author &amp; export</h4><span class="who">judge.html</span><p>Configure the room, then <b>Export mission</b> to download <span class="mono">mission_room.json</span> for the class.</p></div>
+          <div class="tut-step"><span class="num">2</span><h4>Import the field</h4><span class="who">judge.html</span><p>Drop one or many <span class="mono">[TeamName]_submission.json</span> files onto the dropzone. The roster and team count fill in.</p></div>
+          <div class="tut-step"><span class="num">3</span><h4>Evaluate</h4><span class="who">judge.html</span><p>Select a team to preview in the arena, run it animated with warp, or press <b>Evaluate all</b> for a headless pass over the whole field.</p></div>
+        </div>
+
+        <div class="tut-callout">
+          <i data-lucide="info"></i>
+          <div><b>Arena vs. headless.</b> The animated run shows the rocket in 3D with the warp buttons (1×/5×/20×/100×). <b>Evaluate all</b> runs each program headlessly with fixed 0.1 s steps, up to 1,600 simulated seconds, aligned with the 1,500 s mission timeout.</div>
+        </div>
+        <div class="tut-callout warn">
+          <i data-lucide="triangle-alert"></i>
+          <div><b>Room mismatch.</b> A submission is flagged <span class="mono">⚠ other room</span> when its mission id, destination, goal or orbit differs from the current room. Re-import the correct room or ask the team to rebuild against the official one.</div>
+        </div>
+
+        <!-- ---------------------------------------------- scoring-guide -->
+        <div class="tut-sub" id="scoring-guide">
+          <h3><i data-lucide="trophy"></i> Scoring &amp; leaderboard</h3>
+          <div class="tut-table-wrap">
+            <table class="tut-table">
+              <thead><tr><th>Component</th><th>Max points</th><th>How it is earned</th></tr></thead>
+              <tbody>
+                <tr class="hl"><td><b>Mission completion</b></td><td class="num">500</td><td>100% on success; partial credit scales with mission progress otherwise.</td></tr>
+                <tr><td><b>Remaining fuel</b></td><td class="num">220</td><td>2.2 points per percent of propellant left.</td></tr>
+                <tr><td><b>Soft touchdown</b></td><td class="num">120</td><td>Only for successful landings; decreases with touchdown speed relative to the room limit.</td></tr>
+                <tr><td><b>Budget efficiency</b></td><td class="num">80</td><td>Scales down as the design cost approaches the budget.</td></tr>
+                <tr><td><b>Mass efficiency</b></td><td class="num">50</td><td>Scales down as wet mass approaches the mass limit.</td></tr>
+                <tr><td><b>Flight time</b></td><td class="num">30</td><td>Shorter flights score higher (600 s reference).</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="tut-callout">
+            <i data-lucide="list-ordered"></i>
+            <div><b>Tie-breakers, in order:</b> mission completion, remaining fuel, shorter flight time, lower touchdown speed. The leaderboard shows rank, team, status, score, fuel, time, touchdown and cost (some columns collapse on small screens).</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================================================== F · GLOSSARY -->
+      <section class="tut-section" id="glossary">
+        <div class="tut-sec-head"><span class="tut-let">F</span><h2>Glossary</h2></div>
+        <div class="tut-table-wrap">
+          <table class="tut-table">
+            <thead><tr><th>Term</th><th>Meaning</th></tr></thead>
+            <tbody>
+              <tr><td><b>Δv (delta-v)</b></td><td>Total velocity change a rocket can produce. The currency of spaceflight: if your Δv budget is below the mission requirement, you will not finish.</td></tr>
+              <tr><td><b>TWR</b></td><td>Thrust-to-weight ratio. Below 1.0 the rocket cannot leave the pad; very high values stress the structure.</td></tr>
+              <tr><td><b>Isp</b></td><td>Specific impulse (s). How much thrust you get per unit of propellant flow. Vacuum Isp is higher than sea-level Isp.</td></tr>
+              <tr><td><b>Center of mass</b></td><td>The balance point of the loaded rocket, measured from its base. Lower is generally more stable.</td></tr>
+              <tr><td><b>Stage</b></td><td>A group of parts separated by a decoupler. Staging jettisons dry mass so the upper stage has less to push.</td></tr>
+              <tr><td><b>Gravity turn</b></td><td>Gradually pitching from vertical toward horizontal so orbital velocity builds while gravity does the turning.</td></tr>
+              <tr><td><b>Time warp</b></td><td>Speeding up the simulation clock (1× to 100×) without changing the physics result.</td></tr>
+              <tr><td><b>Mission room</b></td><td>The judge-defined planetary envelope and rules, shared as <span class="mono">mission_room.json</span>.</td></tr>
+              <tr><td><b>Headless evaluation</b></td><td>Running every team's program without rendering 3D, for fast comparable scoring.</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="tut-anchor-note"><i data-lucide="link"></i> Deep links: tutorial.html#vab-guide · #blockly-guide · #launch-guide · #judge-guide</div>
+      </section>
+    </main>
+  </div>
+
+  <script>
+    /* Flight School interactions: mobile contents, tabs, copy buttons, active TOC. */
+    (() => {
+      const $ = (sel, root = document) => root.querySelector(sel);
+      const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
+      const refreshIcons = () => { try { window.lucide?.createIcons?.(); } catch { /* icons are optional */ } };
+
+      /* ---- collapsible contents on tablet/mobile ------------------------ */
+      const toc = $('#tutorialToc');
+      const tocToggle = $('#tocToggle');
+      const setToc = (open) => {
+        if (!toc) return;
+        toc.classList.toggle('open', open);
+        tocToggle?.setAttribute('aria-expanded', String(open));
+      };
+      tocToggle?.addEventListener('click', () => setToc(!toc.classList.contains('open')));
+      $('#tocClose')?.addEventListener('click', () => setToc(false));
+      $$('.toc-link').forEach((a) => a.addEventListener('click', () => {
+        if (window.matchMedia('(max-width: 1024px)').matches) setToc(false);
+      }));
+
+      /* ---- tabs -------------------------------------------------------- */
+      $$('[data-tabs]').forEach((root) => {
+        const btns = $$('.tab-btn', root);
+        btns.forEach((btn) => btn.addEventListener('click', () => {
+          btns.forEach((b) => {
+            const on = b === btn;
+            b.classList.toggle('active', on);
+            b.setAttribute('aria-selected', on ? 'true' : 'false');
+          });
+          $$('.tab-panel', root).forEach((p) => p.classList.toggle('active', p.id === btn.dataset.tab));
+        }));
+      });
+
+      /* ---- copy-to-clipboard ------------------------------------------- */
+      $$('[data-copy]').forEach((btn) => btn.addEventListener('click', async () => {
+        const src = document.getElementById(btn.dataset.copy);
+        const text = src ? src.textContent.trim() : '';
+        const flash = (msg) => {
+          const old = btn.textContent;
+          btn.textContent = msg;
+          setTimeout(() => { btn.textContent = old; }, 1600);
+        };
+        try {
+          await navigator.clipboard.writeText(text);
+          flash('Copied');
+        } catch {
+          const ta = document.createElement('textarea');
+          ta.value = text;
+          ta.style.position = 'fixed';
+          ta.style.opacity = '0';
+          document.body.appendChild(ta);
+          ta.select();
+          try { document.execCommand('copy'); flash('Copied'); } catch { flash('Copy failed'); }
+          ta.remove();
+        }
+      }));
+
+      /* ---- highlight the TOC entry for the section in view -------------- */
+      const links = $$('.toc-link');
+      const byId = new Map(links.map((l) => [decodeURIComponent(l.hash.slice(1)), l]));
+      const targets = [...byId.keys()].map((id) => document.getElementById(id)).filter(Boolean);
+      let ticking = false;
+      const updateActive = () => {
+        ticking = false;
+        if (!targets.length) return;
+        const topbar = $('.topbar');
+        const line = window.scrollY + (topbar?.offsetHeight || 66) + 60;
+        let current = targets[0];
+        for (const el of targets) {
+          if (el.getBoundingClientRect().top + window.scrollY <= line) current = el;
+        }
+        if (window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4) {
+          current = targets[targets.length - 1];
+        }
+        links.forEach((l) => l.classList.toggle('active', l === byId.get(current.id)));
+      };
+      window.addEventListener('scroll', () => {
+        if (!ticking) { ticking = true; requestAnimationFrame(updateActive); }
+      }, { passive: true });
+      window.addEventListener('resize', updateActive);
+      updateActive();
+
+      /* ---- icons -------------------------------------------------------- */
+      if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', refreshIcons);
+      else refreshIcons();
+      window.addEventListener('load', refreshIcons);
+    })();
+  </script>
+</body>
+</html>

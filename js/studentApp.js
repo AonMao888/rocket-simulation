@@ -1,0 +1,1442 @@
+/* =========================================================================
+   studentApp.js — VAB, live engineering, Blockly flight computer, 3D launch
+   ========================================================================= */
+
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import {
+  FUEL_TYPES, NOZZLE_TYPES, PART_DEFS, DEFAULT_ENGINE, GOALS, DESTINATIONS,
+  defaultMission, defaultRocketParts, createPart, buildRocketStats, normalizeMission,
+  computeScore, FlightSim, clamp
+} from './physics.js';
+import {
+  createRocket, createCelestialBody, createStars, createLaunchPad, createGroundGrid,
+  disposeObject, updateRocketFX, PALETTE
+} from './modelLoader.js';
+import {
+  createWorkspace, createHeadlessWorkspace, starterProgram, makeRunner,
+  serializeWorkspace, workspaceXml, resizeWorkspace, loadProgram
+} from './blocklySetup.js';
+
+const $ = (sel, root = document) => root.querySelector(sel);
+const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
+
+/* ------------------------------------------------------------------ state */
+const storedTeam = localStorage.getItem('of.team') || 'Team Vulcan';
+const state = {
+  mission: defaultMission(),
+  parts: defaultRocketParts(),
+  engine: { ...DEFAULT_ENGINE },
+  stats: null,
+  team: storedTeam,
+  mode: 'vab',
+  ws: null,
+  headlessWs: null,
+  runner: null,
+  sim: null,
+  warp: 1,
+  cameraMode: 'follow',
+  resultShown: false,
+  flightLoopOn: false,
+  lastScore: null
+};
+
+let vabView = null;
+let flightView = null;
+let lastFrameTime = 0;
+let rebuildTimer = null;
+let flightLoopToken = 0;
+
+/* Drag-and-drop state for the VAB. */
+const PART_DRAG_MIME = 'application/x-orbital-forge-part';
+let dragPayload = null;
+let dropHint = null;
+
+/* ---------------------------------------------------------------- helpers */
+const escapeHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const fmtMoney = (n) => {
+  if (n >= 1e6) return `$${(n / 1e6).toFixed(2).replace(/\.?0+$/, '')}M`;
+  if (n >= 1e3) return `$${Math.round(n / 1e3)}k`;
+  return `$${Math.round(n)}`;
+};
+const fmtClock = (sec) => {
+  const s = Math.max(0, Math.floor(sec));
+  return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+};
+const fmtNum = (n, d = 0) => Number(n).toLocaleString('en-US', { maximumFractionDigits: d, minimumFractionDigits: 0 });
+const safeName = (s) => (String(s || 'Team').trim().replace(/[^a-zA-Z0-9 _-]/g, '').replace(/\s+/g, '_') || 'Team');
+
+function toast(message, type = '') {
+  const el = $('#toast');
+  el.textContent = message;
+  el.className = `toast show ${type}`;
+  clearTimeout(toast._t);
+  toast._t = setTimeout(() => { el.className = 'toast'; }, 3400);
+}
+
+function refreshIcons() {
+  try { window.lucide?.createIcons?.(); } catch { /* icons are optional */ }
+}
+
+function downloadJSON(filename, data) {
+  const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1500);
+}
+
+/* ================================================================ VAB view */
+class VabView {
+  constructor(canvas) {
+    this.canvas = canvas;
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false });
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.05;
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+
+    this.scene = new THREE.Scene();
+    this.scene.background = new THREE.Color(0x040a12);
+    this.scene.fog = new THREE.FogExp2(0x040a12, 0.011);
+
+    this.camera = new THREE.PerspectiveCamera(38, 1, 0.1, 400);
+    this.camera.position.set(14, 14, 22);
+
+    this.controls = new OrbitControls(this.camera, canvas);
+    this.controls.enableDamping = true;
+    this.controls.dampingFactor = 0.07;
+    this.controls.minDistance = 7;
+    this.controls.maxDistance = 70;
+    this.controls.maxPolarAngle = Math.PI * 0.53;
+    this.controls.target.set(0, 8, 0);
+
+    this.rocket = null;
+    this.framedHeight = -1;
+    this.time = 0;
+    this.running = false;
+    this.raf = null;
+
+    this._buildEnvironment();
+    this._observe();
+    this.start();
+  }
+
+  _buildEnvironment() {
+    const s = this.scene;
+    s.add(new THREE.HemisphereLight(0x9fe6ff, 0x0a1622, 1.15));
+    const sun = new THREE.DirectionalLight(0xffffff, 2.7);
+    sun.position.set(9, 20, 11);
+    sun.castShadow = true;
+    sun.shadow.mapSize.set(1024, 1024);
+    sun.shadow.camera.near = 1;
+    sun.shadow.camera.far = 60;
+    sun.shadow.camera.left = -16;
+    sun.shadow.camera.right = 16;
+    sun.shadow.camera.top = 30;
+    sun.shadow.camera.bottom = -6;
+    s.add(sun);
+    const cyan = new THREE.PointLight(0x35e6ff, 70, 30, 2);
+    cyan.position.set(-11, 8, 8);
+    s.add(cyan);
+    const warm = new THREE.PointLight(0xffb020, 40, 24, 2);
+    warm.position.set(9, 2, -8);
+    s.add(warm);
+
+    s.add(createStars({ count: 900, minRadius: 80, maxRadius: 220 }));
+
+    const floor = new THREE.Mesh(
+      new THREE.CircleGeometry(13, 72),
+      new THREE.MeshStandardMaterial({ color: 0x081420, metalness: 0.55, roughness: 0.75 })
+    );
+    floor.rotation.x = -Math.PI / 2;
+    floor.receiveShadow = true;
+    s.add(floor);
+
+    const grid = createGroundGrid(30);
+    grid.position.y = 0.02;
+    s.add(grid);
+
+    const pad = new THREE.Mesh(
+      new THREE.CylinderGeometry(3.6, 3.9, 0.34, 10),
+      new THREE.MeshStandardMaterial({ color: 0x1a2a3c, metalness: 0.7, roughness: 0.45 })
+    );
+    pad.position.y = 0.17;
+    pad.receiveShadow = true;
+    pad.castShadow = true;
+    s.add(pad);
+
+    const padRing = new THREE.Mesh(
+      new THREE.TorusGeometry(2.9, 0.045, 8, 10),
+      new THREE.MeshBasicMaterial({ color: PALETTE.accent, transparent: true, opacity: 0.8 })
+    );
+    padRing.rotation.x = Math.PI / 2;
+    padRing.rotation.z = Math.PI / 10;
+    padRing.position.y = 0.36;
+    s.add(padRing);
+
+    this.scanRings = new THREE.Group();
+    for (let i = 0; i < 3; i++) {
+      const r = 4.6 + i * 1.7;
+      const ring = new THREE.Mesh(
+        new THREE.TorusGeometry(r, 0.012, 6, 96),
+        new THREE.MeshBasicMaterial({ color: PALETTE.accent, transparent: true, opacity: 0.14 - i * 0.025 })
+      );
+      ring.rotation.x = Math.PI / 2;
+      ring.position.y = 4 + i * 5.2;
+      ring.userData.speed = 0.1 + i * 0.045;
+      this.scanRings.add(ring);
+    }
+    s.add(this.scanRings);
+  }
+
+  _observe() {
+    this.ro = new ResizeObserver(() => this.resize());
+    this.ro.observe(this.canvas.parentElement);
+    this.resize();
+  }
+
+  resize() {
+    const el = this.canvas.parentElement;
+    if (!el) return;
+    const w = Math.max(1, el.clientWidth);
+    const h = Math.max(1, el.clientHeight);
+    this.renderer.setSize(w, h, false);
+    this.camera.aspect = w / h;
+    this.camera.updateProjectionMatrix();
+  }
+
+  setRocket(parts, engine) {
+    if (this.rocket) { disposeObject(this.rocket); this.rocket = null; }
+    const rocket = createRocket(parts, engine, { withFlames: true, external: true });
+    rocket.position.y = 0.36;
+    rocket.rotation.y = Math.PI * 0.08;
+    this.scene.add(rocket);
+    this.rocket = rocket;
+
+    const height = rocket.userData.height || 10;
+    const targetY = Math.max(3, height * 0.52);
+    this.controls.target.set(0, targetY, 0);
+    if (Math.abs(height - this.framedHeight) > 0.4) {
+      const d = height * 1.18 + 8;
+      this.camera.position.set(d * 0.64, targetY + d * 0.2, d * 0.98);
+      this.controls.update();
+      this.framedHeight = height;
+    }
+  }
+
+  start() {
+    if (this.running) return;
+    this.running = true;
+    const loop = (t) => {
+      if (!this.running) return;
+      const dt = Math.min((t - (this.last || t)) / 1000, 0.05);
+      this.last = t;
+      this.time += dt;
+      this.controls.update();
+      if (this.scanRings) this.scanRings.rotation.y += dt * 0.12;
+      if (this.rocket) updateRocketFX(this.rocket, this.time, 0, false);
+      this.renderer.render(this.scene, this.camera);
+      this.raf = requestAnimationFrame(loop);
+    };
+    this.raf = requestAnimationFrame(loop);
+  }
+
+  stop() {
+    this.running = false;
+    if (this.raf) cancelAnimationFrame(this.raf);
+    this.raf = null;
+  }
+}
+
+/* ============================================================== flight view */
+const BODY_RADIUS = 38;
+
+class FlightView {
+  constructor(canvas) {
+    this.canvas = canvas;
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false });
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.12;
+
+    this.scene = new THREE.Scene();
+    this.scene.background = new THREE.Color(0x01040a);
+    this.camera = new THREE.PerspectiveCamera(48, 1, 0.1, 4000);
+    this.camera.position.set(18, BODY_RADIUS + 12, 34);
+
+    this.scene.add(new THREE.HemisphereLight(0xa9e8ff, 0x071018, 0.9));
+    const sun = new THREE.DirectionalLight(0xfff4e0, 3.0);
+    sun.position.set(120, 180, 90);
+    this.scene.add(sun);
+    const fill = new THREE.DirectionalLight(0x4d9cff, 0.55);
+    fill.position.set(-90, -40, -70);
+    this.scene.add(fill);
+
+    this.stars = createStars({ count: 3200, minRadius: 500, maxRadius: 1400 });
+    this.scene.add(this.stars);
+
+    this.rocketAnchor = new THREE.Group();
+    this.scene.add(this.rocketAnchor);
+    this.rocket = null;
+    this.bodyGroup = null;
+    this.padGroup = null;
+    this.bodyKind = null;
+    this.cameraMode = 'follow';
+    this.time = 0;
+    this.mountHeight = 0.4;
+
+    this.controls = new OrbitControls(this.camera, canvas);
+    this.controls.enableDamping = true;
+    this.controls.dampingFactor = 0.075;
+    this.controls.rotateSpeed = 0.82;
+    this.controls.zoomSpeed = 0.9;
+    this.controls.panSpeed = 0.85;
+    this.controls.screenSpacePanning = true;
+    this.controls.minDistance = 1.2;
+    this.controls.maxDistance = 2600;
+    this.controls.target.set(0, BODY_RADIUS, 0);
+    this.controls.update();
+
+    this.cameraTween = null;
+    this.lastFocus = new THREE.Vector3(0, BODY_RADIUS, 0);
+    this.controls.addEventListener('start', () => {
+      this.cameraTween = null;
+      this.lastFocus.copy(this.followPoint());
+    });
+    this.controls.addEventListener('end', () => {
+      this.cameraTween = null;
+      this.lastFocus.copy(this.followPoint());
+    });
+
+    this._observe();
+  }
+
+  _observe() {
+    this.ro = new ResizeObserver(() => this.resize());
+    this.ro.observe(this.canvas.parentElement);
+    this.resize();
+  }
+
+  resize() {
+    const el = this.canvas.parentElement;
+    if (!el) return;
+    const w = Math.max(1, el.clientWidth);
+    const h = Math.max(1, el.clientHeight);
+    this.renderer.setSize(w, h, false);
+    this.camera.aspect = w / h;
+    this.camera.updateProjectionMatrix();
+  }
+
+  setWorld(kind) {
+    const normalized = (kind === 'earth' || DESTINATIONS[kind]) ? kind : 'custom';
+    if (this.bodyGroup) disposeObject(this.bodyGroup);
+    if (this.padGroup) disposeObject(this.padGroup);
+    this.bodyKind = normalized;
+    this.bodyGroup = createCelestialBody(normalized, { radius: BODY_RADIUS, external: true, clouds: true });
+    this.scene.add(this.bodyGroup);
+    this.padGroup = createLaunchPad({ size: 0.62 });
+    this.padGroup.position.set(0, BODY_RADIUS, 0);
+    this.scene.add(this.padGroup);
+    this.rocketAnchor.position.set(0, BODY_RADIUS + this.mountHeight, 0);
+    this.surfaceY = BODY_RADIUS + this.mountHeight;
+    this.rocketAnchor.rotation.set(0, 0, 0);
+    if (this.rocket) this.rocket.rotation.set(0, 0, 0);
+  }
+
+  setRocket(parts, engine, stats) {
+    if (this.rocket) { disposeObject(this.rocket); this.rocket = null; }
+    const rocket = createRocket(parts, engine, { withFlames: true, external: true });
+    rocket.position.set(0, 0, 0);
+    rocket.rotation.y = Math.PI * 0.1;
+    this.rocketAnchor.add(rocket);
+    this.rocket = rocket;
+    this.mountHeight = 0.45;
+  }
+
+  prepare() {
+    this.setWorld('earth');
+    this.rocketAnchor.position.set(0, BODY_RADIUS + 0.45, 0);
+    if (this.rocket) this.rocket.rotation.set(0, Math.PI * 0.1, 0);
+    this.snapCamera('follow');
+  }
+
+  /** World-space point the camera should orbit around. */
+  followPoint(out = new THREE.Vector3()) {
+    const h = this.rocket?.userData?.height || 18;
+    if (this.rocket) {
+      return this.rocket.localToWorld(out.set(0, h * 0.5, 0));
+    }
+    const a = this.rocketAnchor.position;
+    return out.set(a.x, a.y + h * 0.5, a.z);
+  }
+
+  /** Camera pose for a named view. Follow offsets are relative to the rocket. */
+  _preset(mode, focus = this.followPoint()) {
+    const h = this.rocket?.userData?.height || 18;
+    if (mode === 'overview') {
+      return {
+        target: new THREE.Vector3(0, BODY_RADIUS + 6, 0),
+        position: new THREE.Vector3(0, BODY_RADIUS * 1.9, BODY_RADIUS * 3.4)
+      };
+    }
+    if (mode === 'pad') {
+      return {
+        target: new THREE.Vector3(0, BODY_RADIUS + 5, 0),
+        position: new THREE.Vector3(7.5, BODY_RADIUS + 4.6, 12)
+      };
+    }
+    const dist = 9 + h * 0.85;
+    return {
+      target: focus.clone(),
+      position: focus.clone().add(new THREE.Vector3(dist * 0.55, dist * 0.34, dist * 1.05))
+    };
+  }
+
+  /** Place the camera at a preset immediately (reset, launch, world change). */
+  snapCamera(mode) {
+    this.cameraMode = mode;
+    this.cameraTween = null;
+    const focus = this.followPoint();
+    const preset = this._preset(mode, focus);
+    this.controls.target.copy(preset.target);
+    this.camera.position.copy(preset.position);
+    this.lastFocus.copy(focus);
+    this.controls.update();
+  }
+
+  /** Smoothly move to a preset; the follow-mode target keeps tracking. */
+  setCameraMode(mode) {
+    this.cameraMode = mode;
+    const focus = this.followPoint();
+    const preset = this._preset(mode, focus);
+    const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+    if (reduceMotion) {
+      this.snapCamera(mode);
+      return;
+    }
+    this.cameraTween = {
+      elapsed: 0,
+      duration: 0.75,
+      follow: mode === 'follow',
+      fromPos: this.camera.position.clone(),
+      fromTarget: this.controls.target.clone(),
+      offset: preset.position.clone().sub(preset.target),
+      fixedPos: preset.position.clone(),
+      fixedTarget: preset.target.clone()
+    };
+    this.lastFocus.copy(focus);
+  }
+
+  _stepCameraTween(dt) {
+    const tw = this.cameraTween;
+    if (!tw) return;
+    tw.elapsed += Math.max(0, dt);
+    const u = clamp(tw.elapsed / tw.duration, 0, 1);
+    const k = u * u * (3 - 2 * u);
+    const focus = this.followPoint();
+    const endTarget = tw.follow ? focus : tw.fixedTarget;
+    const endPos = tw.follow ? focus.clone().add(tw.offset) : tw.fixedPos;
+    this.controls.target.lerpVectors(tw.fromTarget, endTarget, k);
+    this.camera.position.lerpVectors(tw.fromPos, endPos, k);
+    if (u >= 1) {
+      this.cameraTween = null;
+      this.lastFocus.copy(focus);
+    }
+  }
+
+  update(sim, dt = 0.016, warp = 1) {
+    this.time += dt;
+    const targetKind = sim && sim.phase === 'descent' ? sim.mission.destination : 'earth';
+    if (targetKind !== this.bodyKind) {
+      this.setWorld(targetKind);
+      this.snapCamera(this.cameraMode);
+    }
+
+    const h = this.rocket?.userData?.height || 18;
+    const orbitAlt = Math.max(1000, sim ? sim.orbitAltitude : 100000);
+    let visAlt = 0.2;
+    if (sim) {
+      if (sim.phase === 'descent') {
+        visAlt = 0.3 + clamp(sim.altitude / Math.max(1, sim.descentStartAltitude), 0, 1) * 55;
+      } else if (sim.phase === 'transfer') {
+        visAlt = 80;
+      } else if (sim.phase === 'complete') {
+        visAlt = sim.status === 'success' && sim.touchdownSpeed > 0 ? 0.3 : clamp(sim.altitude / orbitAlt, 0, 1) * 80;
+      } else {
+        visAlt = clamp(sim.altitude / orbitAlt, 0, 1.06) * 80;
+      }
+    }
+    this.rocketAnchor.position.set(0, BODY_RADIUS + 0.45 + visAlt, 0);
+    if (this.rocket) {
+      this.rocket.rotation.z = -THREE.MathUtils.degToRad(sim ? sim.pitch : 0) * 0.92;
+      this.rocket.rotation.y = Math.PI * 0.1 + (sim ? sim.t * 0.015 : 0);
+    }
+    if (this.bodyGroup) this.bodyGroup.rotation.y += dt * 0.008;
+    if (this.padGroup) this.padGroup.visible = !sim || sim.phase !== 'descent';
+
+    const flying = sim && sim.isFlying;
+    updateRocketFX(this.rocket, this.time, sim ? sim.throttle : 0, flying);
+
+    // OrbitControls owns camera orientation/zoom. Follow mode only translates
+    // the camera + target by the rocket's movement, preserving the user's
+    // custom orbit angle, pan and zoom distance.
+    if (this.cameraTween) {
+      this._stepCameraTween(Math.min(dt, 0.12));
+    } else if (this.cameraMode === 'follow') {
+      const focus = this.followPoint();
+      const dx = focus.x - this.lastFocus.x;
+      const dy = focus.y - this.lastFocus.y;
+      const dz = focus.z - this.lastFocus.z;
+      if (dx || dy || dz) {
+        this.controls.target.x += dx;
+        this.controls.target.y += dy;
+        this.controls.target.z += dz;
+        this.camera.position.x += dx;
+        this.camera.position.y += dy;
+        this.camera.position.z += dz;
+      }
+      this.lastFocus.copy(focus);
+    }
+    this.controls.update();
+    if (this.stars) this.stars.rotation.y += dt * 0.0006;
+    this.renderer.render(this.scene, this.camera);
+  }
+}
+
+/* ============================================================ engine controls */
+function initEngineControls() {
+  const wrap = $('#fuelSegmented');
+  wrap.innerHTML = Object.entries(FUEL_TYPES).map(([key, fuel]) => `
+    <button class="seg ${key === state.engine.fuel ? 'active' : ''}" data-fuel="${key}">
+      ${fuel.label}<small>${fuel.short}</small>
+    </button>`).join('');
+  wrap.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-fuel]');
+    if (!btn) return;
+    state.engine.fuel = btn.dataset.fuel;
+    $$('[data-fuel]', wrap).forEach((b) => b.classList.toggle('active', b === btn));
+    onChangeDesign();
+  });
+
+  const select = $('#nozzleSelect');
+  select.innerHTML = Object.entries(NOZZLE_TYPES).map(([key, nz]) =>
+    `<option value="${key}">${nz.label} · Isp ×${nz.ispMul.toFixed(2)}</option>`).join('');
+  select.value = state.engine.nozzle;
+  select.addEventListener('change', () => { state.engine.nozzle = select.value; onChangeDesign(); });
+
+  const scale = $('#scaleRange');
+  const pressure = $('#pressureRange');
+  scale.value = Math.round(state.engine.scale * 100);
+  pressure.value = state.engine.pressure;
+  scale.addEventListener('input', () => {
+    state.engine.scale = Number(scale.value) / 100;
+    $('#scaleVal').textContent = `${scale.value}%`;
+    onChangeDesign();
+  });
+  pressure.addEventListener('input', () => {
+    state.engine.pressure = Number(pressure.value);
+    $('#pressureVal').textContent = `${Number(pressure.value).toFixed(1)} MPa`;
+    onChangeDesign();
+  });
+  $('#scaleVal').textContent = `${Math.round(state.engine.scale * 100)}%`;
+  $('#pressureVal').textContent = `${state.engine.pressure.toFixed(1)} MPa`;
+}
+
+/* ================================================================ VAB drag */
+function isPartDrag(e) {
+  if (dragPayload) return true;
+  const types = Array.from(e.dataTransfer?.types || []);
+  return types.includes(PART_DRAG_MIME);
+}
+
+function beginPartDrag(e, payload, sourceEl) {
+  if (!e.dataTransfer) return;
+  if (touchDrag) { e.preventDefault(); return; } // the pointer fallback owns this gesture
+  dragPayload = payload;
+  e.dataTransfer.effectAllowed = payload.kind === 'move' ? 'move' : 'copy';
+  try {
+    e.dataTransfer.setData(PART_DRAG_MIME, JSON.stringify(payload));
+    e.dataTransfer.setData('text/plain', payload.type || 'rocket-part');
+  } catch { /* some browsers restrict custom drag data */ }
+  document.body.classList.add('part-dragging');
+  if (sourceEl) sourceEl.classList.add('is-dragging');
+}
+
+function readPartDrag(e) {
+  if (dragPayload) return dragPayload;
+  try {
+    const raw = e.dataTransfer?.getData(PART_DRAG_MIME);
+    if (raw) return JSON.parse(raw);
+    const type = e.dataTransfer?.getData('text/plain');
+    if (PART_DEFS[type]) return { kind: 'new', type };
+  } catch { /* ignore malformed external drags */ }
+  return null;
+}
+
+function setVabDropActive(active) {
+  const viewport = $('#vabViewport');
+  const overlay = $('#vabDropOverlay');
+  if (!viewport || !overlay) return;
+  viewport.classList.toggle('drop-active', active);
+  overlay.classList.toggle('is-visible', active);
+  overlay.setAttribute('aria-hidden', active ? 'false' : 'true');
+  const title = overlay.querySelector('b');
+  if (title) title.textContent = dragPayload?.kind === 'move' ? 'Drop to move part' : 'Drop to install part';
+}
+
+function endPartDrag() {
+  dragPayload = null;
+  document.body.classList.remove('part-dragging');
+  $$('.catalog-btn.is-dragging, .stack-item.is-dragging').forEach((el) => el.classList.remove('is-dragging'));
+  clearDropHint();
+  $('#stackList')?.classList.remove('drop-active');
+  setVabDropActive(false);
+}
+
+/* Touch fallback: HTML5 DnD is unavailable on most tablets, so a long-press
+   starts a pointer-driven drag that mirrors the same drop hints. */
+let touchDrag = null;
+let touchHoldTimer = null;
+let touchHoldCleanup = null;
+let touchSuppressClick = false;
+
+function startTouchHold(e, payload, sourceEl) {
+  if (e.pointerType !== 'touch' || e.button !== 0) return;
+  cancelTouchHold();
+  const startX = e.clientX;
+  const startY = e.clientY;
+  const onMove = (ev) => {
+    // Moving before the hold completes means the user is scrolling.
+    if (Math.hypot(ev.clientX - startX, ev.clientY - startY) > 10) cancelTouchHold();
+  };
+  const onUp = () => cancelTouchHold();
+  touchHoldCleanup = () => {
+    document.removeEventListener('pointermove', onMove);
+    document.removeEventListener('pointerup', onUp);
+    document.removeEventListener('pointercancel', onUp);
+  };
+  document.addEventListener('pointermove', onMove);
+  document.addEventListener('pointerup', onUp);
+  document.addEventListener('pointercancel', onUp);
+  touchHoldTimer = setTimeout(() => {
+    cancelTouchHold();
+    try { navigator.vibrate?.(12); } catch { /* optional */ }
+    beginTouchDrag(payload, sourceEl, startX, startY);
+  }, 240);
+}
+
+function cancelTouchHold() {
+  clearTimeout(touchHoldTimer);
+  touchHoldTimer = null;
+  if (touchHoldCleanup) {
+    touchHoldCleanup();
+    touchHoldCleanup = null;
+  }
+}
+
+function beginTouchDrag(payload, sourceEl, x, y) {
+  if (touchDrag) return;
+  dragPayload = payload;
+  document.body.classList.add('part-dragging');
+  sourceEl?.classList.add('is-dragging');
+  const ghost = document.createElement('div');
+  ghost.className = 'touch-drag-ghost';
+  ghost.textContent = PART_DEFS[payload.type]?.label || 'Part';
+  ghost.style.left = `${x}px`;
+  ghost.style.top = `${y}px`;
+  document.body.appendChild(ghost);
+  touchDrag = { payload, sourceEl, ghost, hint: null };
+  const stopMenu = (ev) => ev.preventDefault();
+  document.addEventListener('contextmenu', stopMenu);
+
+  const onMove = (ev) => {
+    ev.preventDefault();
+    const g = touchDrag?.ghost;
+    if (!g) return;
+    g.style.left = `${ev.clientX}px`;
+    g.style.top = `${ev.clientY}px`;
+    const el = document.elementFromPoint(ev.clientX, ev.clientY);
+    const list = $('#stackList');
+    if (list && el && list.contains(el)) {
+      setVabDropActive(false);
+      list.classList.add('drop-active');
+      touchDrag.hint = computeDropHint(list, ev.clientY, el);
+      markDropHint(touchDrag.hint);
+    } else if (el && $('#vabViewport')?.contains(el)) {
+      clearDropHint();
+      $('#stackList')?.classList.remove('drop-active');
+      setVabDropActive(true);
+      touchDrag.hint = { targetId: null, side: 'viewport' };
+    } else {
+      clearDropHint();
+      $('#stackList')?.classList.remove('drop-active');
+      setVabDropActive(false);
+      touchDrag.hint = null;
+    }
+  };
+  const onUp = () => {
+    document.removeEventListener('pointermove', onMove, { passive: false });
+    document.removeEventListener('pointerup', onUp);
+    document.removeEventListener('pointercancel', onUp);
+    document.removeEventListener('contextmenu', stopMenu);
+    const hint = touchDrag?.hint;
+    const payloadNow = touchDrag?.payload;
+    touchDrag?.ghost.remove();
+    touchDrag = null;
+    touchSuppressClick = true;
+    setTimeout(() => { touchSuppressClick = false; }, 350);
+    endPartDrag();
+    if (!payloadNow || !hint) return;
+    if (hint.side === 'viewport') {
+      let part = null;
+      if (payloadNow.kind === 'new') {
+        if (PART_DEFS[payloadNow.type]) part = createPart(payloadNow.type);
+      } else {
+        const from = state.parts.findIndex((p) => p.id === payloadNow.id);
+        if (from >= 0) [part] = state.parts.splice(from, 1);
+      }
+      if (part) { state.parts.push(part); onChangeDesign({ immediate: true }); }
+      return;
+    }
+    if (applyPartDrop(payloadNow, hint)) onChangeDesign({ immediate: true });
+  };
+  document.addEventListener('pointermove', onMove, { passive: false });
+  document.addEventListener('pointerup', onUp);
+  document.addEventListener('pointercancel', onUp);
+}
+
+function clearDropHint() {
+  const list = $('#stackList');
+  if (list) {
+    $$('.stack-item', list).forEach((row) => row.classList.remove('drop-before', 'drop-after'));
+    $('.stack-empty', list)?.classList.remove('drop-target');
+  }
+  dropHint = null;
+}
+
+function markDropHint(hint) {
+  const next = hint || null;
+  const key = next ? `${next.targetId || 'empty'}:${next.side}` : '';
+  const prevKey = dropHint ? `${dropHint.targetId || 'empty'}:${dropHint.side}` : '';
+  if (key === prevKey) return;
+  clearDropHint();
+  if (!next) return;
+  dropHint = next;
+  const list = $('#stackList');
+  if (!list) return;
+  if (next.side === 'empty') {
+    $('.stack-empty', list)?.classList.add('drop-target');
+    return;
+  }
+  const row = $$('.stack-item', list).find((r) => r.dataset.partId === next.targetId);
+  if (row) row.classList.add(next.side === 'before' ? 'drop-before' : 'drop-after');
+}
+
+function computeDropHint(list, clientY, target) {
+  if (target instanceof Element) {
+    const row = target.closest('.stack-item');
+    if (row && list.contains(row)) {
+      const rect = row.getBoundingClientRect();
+      return {
+        targetId: row.dataset.partId,
+        side: clientY < rect.top + rect.height / 2 ? 'before' : 'after'
+      };
+    }
+  }
+  const rows = $$('.stack-item', list);
+  if (!rows.length) return { targetId: null, side: 'empty' };
+  const first = rows[0].getBoundingClientRect();
+  const last = rows[rows.length - 1].getBoundingClientRect();
+  if (clientY < first.top) return { targetId: rows[0].dataset.partId, side: 'before' };
+  if (clientY > last.bottom) return { targetId: rows[rows.length - 1].dataset.partId, side: 'after' };
+  return { targetId: rows[rows.length - 1].dataset.partId, side: 'after' };
+}
+
+function applyPartDrop(payload, hint) {
+  if (!payload) return false;
+  let part;
+  if (payload.kind === 'new') {
+    if (!PART_DEFS[payload.type]) return false;
+    part = createPart(payload.type);
+  } else {
+    const from = state.parts.findIndex((p) => p.id === payload.id);
+    if (from < 0) return false;
+    part = state.parts[from];
+    if (hint?.targetId && hint.targetId === payload.id) return false;
+    state.parts.splice(from, 1);
+  }
+
+  let insertIndex = state.parts.length;
+  if (hint?.side === 'empty') {
+    insertIndex = 0;
+  } else if (hint?.targetId) {
+    const targetIndex = state.parts.findIndex((p) => p.id === hint.targetId);
+    if (targetIndex >= 0) insertIndex = hint.side === 'before' ? targetIndex + 1 : targetIndex;
+  }
+  state.parts.splice(insertIndex, 0, part);
+  return true;
+}
+
+/* =============================================================== catalog UI */
+const CATALOG_ICONS = {
+  nose: 'triangle', pod: 'circle-user', tank: 'database',
+  decoupler: 'minus', engine: 'flame', legs: 'move-down'
+};
+
+function renderCatalog() {
+  const el = $('#catalog');
+  el.innerHTML = Object.entries(PART_DEFS).map(([type, def]) => `
+    <button class="catalog-btn" data-add="${type}" draggable="true" title="${def.description} — click or drag to add">
+      <i data-lucide="${CATALOG_ICONS[type] || 'box'}"></i>
+      <b>${def.label}</b>
+      <small>${def.mass} kg · <span class="cost">${fmtMoney(def.cost)}</span></small>
+    </button>`).join('');
+
+  el.ondragstart = (e) => {
+    const btn = e.target.closest('[data-add]');
+    if (!btn) return;
+    beginPartDrag(e, { kind: 'new', type: btn.dataset.add }, btn);
+  };
+  el.ondragend = endPartDrag;
+  el.onpointerdown = (e) => {
+    const btn = e.target.closest('[data-add]');
+    if (!btn) return;
+    startTouchHold(e, { kind: 'new', type: btn.dataset.add }, btn);
+  };
+
+  el.onclick = (e) => {
+    const btn = e.target.closest('[data-add]');
+    if (!btn) return;
+    state.parts.push(createPart(btn.dataset.add));
+    onChangeDesign({ immediate: true });
+  };
+}
+
+function renderStack() {
+  const list = $('#stackList');
+  const count = state.parts.length;
+  $('#partCount').textContent = `${count} part${count === 1 ? '' : 's'}`;
+  if (!count) {
+    list.innerHTML = '<div class="stack-empty">Empty stack — add a part above or drag one here</div>';
+    bindStackDrop(list);
+    refreshIcons();
+    return;
+  }
+  // Displayed top → bottom: highest index first (index 0 is the base).
+  const rows = state.parts.map((part, index) => ({ part, index })).reverse();
+  list.innerHTML = rows.map(({ part, index }) => {
+    const def = PART_DEFS[part.type];
+    return `
+      <div class="stack-item ${part.type}" draggable="true" data-part-id="${part.id}" data-i="${index}"
+           title="Drag to reorder · ${def.label}">
+        <span class="ord">${String(index + 1).padStart(2, '0')}</span>
+        <span class="name">${def.label}<small>${def.mass} kg${part.type === 'tank' ? ' + 9 t propellant' : ''}</small></span>
+        <span class="tools">
+          <button class="icon-btn" data-act="up" data-i="${index}" title="Move up" ${index === count - 1 ? 'disabled' : ''}><i data-lucide="chevron-up"></i></button>
+          <button class="icon-btn" data-act="down" data-i="${index}" title="Move down" ${index === 0 ? 'disabled' : ''}><i data-lucide="chevron-down"></i></button>
+          <button class="icon-btn" data-act="remove" data-i="${index}" title="Remove"><i data-lucide="x"></i></button>
+        </span>
+      </div>`;
+  }).join('');
+
+  list.onclick = (e) => {
+    const btn = e.target.closest('[data-act]');
+    if (!btn) return;
+    const i = Number(btn.dataset.i);
+    const act = btn.dataset.act;
+    if (act === 'remove') state.parts.splice(i, 1);
+    if (act === 'up' && i < state.parts.length - 1) {
+      [state.parts[i], state.parts[i + 1]] = [state.parts[i + 1], state.parts[i]];
+    }
+    if (act === 'down' && i > 0) {
+      [state.parts[i], state.parts[i - 1]] = [state.parts[i - 1], state.parts[i]];
+    }
+    onChangeDesign({ immediate: true });
+  };
+
+  list.ondragstart = (e) => {
+    const row = e.target.closest('.stack-item');
+    if (!row) return;
+    const i = Number(row.dataset.i);
+    const part = state.parts[i];
+    if (!part) return;
+    beginPartDrag(e, { kind: 'move', id: part.id, type: part.type }, row);
+  };
+  list.ondragend = endPartDrag;
+  list.onpointerdown = (e) => {
+    const row = e.target.closest('.stack-item');
+    if (!row) return;
+    const part = state.parts[Number(row.dataset.i)];
+    if (!part) return;
+    startTouchHold(e, { kind: 'move', id: part.id, type: part.type }, row);
+  };
+
+  bindStackDrop(list);
+  refreshIcons();
+}
+
+/** Shared dragover/drop wiring for the stack list (catalog → stack and reorder). */
+function bindStackDrop(list) {
+  list.ondragover = (e) => {
+    if (!isPartDrag(e)) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = dragPayload?.kind === 'move' ? 'move' : 'copy';
+    list.classList.add('drop-active');
+    markDropHint(computeDropHint(list, e.clientY, e.target));
+  };
+  list.ondragleave = (e) => {
+    if (e.relatedTarget && list.contains(e.relatedTarget)) return;
+    list.classList.remove('drop-active');
+    clearDropHint();
+  };
+  list.ondrop = (e) => {
+    if (!isPartDrag(e)) return;
+    e.preventDefault();
+    const payload = readPartDrag(e);
+    const hint = computeDropHint(list, e.clientY, e.target);
+    const changed = applyPartDrop(payload, hint);
+    endPartDrag();
+    if (changed) onChangeDesign({ immediate: true });
+  };
+}
+
+/* ============================================================== stats render */
+function updateStatsUi() {
+  const stats = buildRocketStats(state.parts, state.engine, state.mission);
+  state.stats = stats;
+  const mission = state.mission;
+  const budget = mission.constraints.maxBudget;
+  const maxMass = mission.constraints.maxMass;
+
+  $('#statDv').innerHTML = `${(stats.totalDeltaV / 1000).toFixed(2)}<small>km/s</small>`;
+  $('#statTwr').textContent = stats.twr.toFixed(2);
+  $('#dvCard').classList.toggle('warn', stats.totalDeltaV > 0 && stats.totalDeltaV < stats.requiredDeltaV);
+  $('#dvCard').classList.toggle('bad', stats.totalDeltaV === 0);
+  $('#twrCard').classList.toggle('bad', stats.twr > 0 && stats.twr < 1);
+  $('#twrCard').classList.toggle('warn', stats.twr >= 1 && stats.twr < 1.2);
+
+  const budgetPct = clamp(stats.totalCost / budget * 100, 0, 100);
+  const massPct = clamp(stats.wetMassT / maxMass * 100, 0, 100);
+  $('#budgetLabel').textContent = `${fmtMoney(stats.totalCost)} / ${fmtMoney(budget)}`;
+  $('#massLabel').textContent = `${stats.wetMassT.toFixed(1)} / ${maxMass} t`;
+  const bBar = $('#budgetBar');
+  const mBar = $('#massBar');
+  bBar.firstElementChild.style.width = `${budgetPct}%`;
+  mBar.firstElementChild.style.width = `${massPct}%`;
+  bBar.className = `bar ${stats.totalCost > budget ? 'bad' : budgetPct > 80 ? 'warn' : ''}`;
+  mBar.className = `bar ${stats.wetMassT > maxMass ? 'bad' : massPct > 82 ? 'warn' : ''}`;
+
+  $('#statMass').textContent = `${stats.wetMassT.toFixed(2)} t`;
+  $('#statDry').textContent = `${(stats.dryMass / 1000).toFixed(2)} t`;
+  if ($('#statCom')) $('#statCom').textContent = `${stats.centerOfMass.toFixed(2)} m · ${stats.centerOfMassPct.toFixed(0)}%`;
+  $('#statThrust').textContent = `${fmtNum(stats.thrustVac)} kN`;
+  $('#statIspSl').textContent = `${stats.ispSl.toFixed(1)} s`;
+  $('#statIspVac').textContent = `${stats.ispVac.toFixed(1)} s`;
+  $('#statBurn').textContent = `${stats.burnTime.toFixed(0)} s`;
+  $('#statEngines').textContent = String(stats.totalEngines);
+  $('#statStages').textContent = String(stats.stages.length);
+  $('#statCost').textContent = fmtMoney(stats.totalCost);
+  $('#statReqDv').textContent = `${(stats.requiredDeltaV / 1000).toFixed(1)} km/s`;
+
+  $('#vabHeight').textContent = `${stats.height.toFixed(1)} m`;
+  $('#vabStages').textContent = String(stats.stages.length);
+  $('#vabConfigLabel').textContent = `${state.engine.fuel.toUpperCase()} / ${state.engine.nozzle.toUpperCase()} / ${Math.round(state.engine.scale * 100)}%`;
+
+  const readiness = $('#readinessBadge');
+  if (stats.flightReady) {
+    readiness.textContent = 'FLIGHT READY';
+    readiness.className = 'badge ok';
+  } else if (stats.totalEngines === 0) {
+    readiness.textContent = 'NO ENGINE';
+    readiness.className = 'badge bad';
+  } else {
+    readiness.textContent = 'CHECK WARNINGS';
+    readiness.className = 'badge warn';
+  }
+
+  const warnList = $('#warningList');
+  warnList.innerHTML = stats.warnings.map((w) => `<div class="warning"><span>${escapeHtml(w)}</span></div>`).join('');
+  $('#allClear').classList.toggle('is-hidden', stats.warnings.length > 0);
+  return stats;
+}
+
+function onChangeDesign(opts = {}) {
+  const stats = updateStatsUi();
+  if (state.runner) { state.runner.abort(); state.runner = null; }
+  clearTimeout(rebuildTimer);
+  const rebuild = () => {
+    if (vabView) vabView.setRocket(state.parts, state.engine);
+    if (flightView && (!state.sim || !state.sim.isFlying)) {
+      flightView.setRocket(state.parts, state.engine, stats);
+      flightView.snapCamera(flightView.cameraMode);
+    }
+  };
+  // Drops (and clicks) rebuild immediately so the 3D stack syncs with the list.
+  if (opts.immediate) rebuild();
+  else rebuildTimer = setTimeout(rebuild, 70);
+  renderStack();
+}
+
+/* ================================================================ mission UI */
+function renderMissionUi() {
+  const m = state.mission;
+  $('#missionName').textContent = m.name;
+  $('#missionGoal').textContent = GOALS[m.constraints.goal]?.short?.toUpperCase() || 'ORBIT';
+  $('#missionBudget').textContent = fmtMoney(m.constraints.maxBudget);
+  $('#missionMass').textContent = `${m.constraints.maxMass} t`;
+  $('#missionTarget').textContent = DESTINATIONS[m.destination]?.label || 'Custom';
+  $('#missionOrbit').textContent = `${m.orbitAltitudeKm} km`;
+  $('#missionPressure').textContent = `${m.pressure} kPa · g ${m.gravity}`;
+  updateStatsUi();
+}
+
+/* ============================================================== Blockly init */
+function ensureBlockly() {
+  if (state.ws) { resizeWorkspace(state.ws); return state.ws; }
+  const container = $('#blocklyDiv');
+  state.ws = createWorkspace(container, { loadStarter: true });
+  resizeWorkspace(state.ws);
+  requestAnimationFrame(() => resizeWorkspace(state.ws));
+  return state.ws;
+}
+
+function getProgramWorkspace() {
+  if (state.ws) return state.ws;
+  if (!state.headlessWs) {
+    state.headlessWs = createHeadlessWorkspace(starterProgram());
+  }
+  return state.headlessWs;
+}
+
+async function resetStarterProgram() {
+  const ws = ensureBlockly();
+  loadProgram(ws, starterProgram());
+  toast('Starter ascent program loaded.', 'ok');
+}
+
+/* ================================================================ mode / tabs */
+function setMode(mode, opts = {}) {
+  state.mode = mode;
+  $$('.mode-tab').forEach((t) => {
+    const on = t.dataset.mode === mode;
+    t.classList.toggle('active', on);
+    t.setAttribute('aria-selected', on ? 'true' : 'false');
+  });
+  $$('.mode-panel').forEach((p) => p.classList.toggle('active', p.id === `mode-${mode}`));
+  closeDrawers();
+
+  if (mode === 'blocks') {
+    ensureBlockly();
+    requestAnimationFrame(() => resizeWorkspace(state.ws));
+  }
+  if (mode === 'vab') {
+    if (vabView) { vabView.resize(); vabView.start(); }
+  } else if (vabView) {
+    vabView.stop();
+  }
+
+  if (mode === 'launch') {
+    ensureFlightView();
+    flightView.resize();
+    if (!opts.keepScene && (!state.sim || state.sim.isFinished)) {
+      prepareFlightScene();
+    }
+    startFlightLoop();
+  } else {
+    stopFlightLoop();
+  }
+  refreshIcons();
+}
+
+function closeDrawers() {
+  $$('.parts-panel, .stats-panel').forEach((p) => p.classList.remove('open'));
+  $('#drawerBackdrop').classList.remove('show');
+}
+
+/* ================================================================ flight view */
+function ensureFlightView() {
+  if (flightView) return flightView;
+  flightView = new FlightView($('#flightCanvas'));
+  flightView.setRocket(state.parts, state.engine, state.stats);
+  return flightView;
+}
+
+function prepareFlightScene() {
+  ensureFlightView();
+  flightView.setRocket(state.parts, state.engine, state.stats);
+  flightView.setWorld('earth');
+  flightView.rocketAnchor.position.set(0, BODY_RADIUS + 0.45, 0);
+  flightView.rocket.rotation.set(0, Math.PI * 0.1, 0);
+  flightView.setCameraMode('follow');
+  flightView.snapCamera('follow');
+  state.sim = null;
+  state.resultShown = false;
+  lastLogKey = '';
+  $('#resultOverlay').classList.add('is-hidden');
+  updateHud();
+  $('#flightLog').innerHTML = '<div class="entry"><span class="t">T+00:00</span><span>Awaiting launch command. Verify the stack in the VAB, then launch.</span></div>';
+}
+
+/* =================================================================== launch */
+function startFlight() {
+  const stats = updateStatsUi();
+  if (!stats.stages.some((s) => s.engines > 0)) {
+    toast('No engine installed — add one in the VAB first.', 'bad');
+    setMode('vab');
+    return;
+  }
+  if (state.mode !== 'launch') setMode('launch', { keepScene: true });
+  ensureFlightView();
+
+  flightView.setRocket(state.parts, state.engine, stats);
+  flightView.setWorld('earth');
+  flightView.rocketAnchor.position.set(0, BODY_RADIUS + 0.45, 0);
+  flightView.rocket.rotation.set(0, Math.PI * 0.1, 0);
+  flightView.setCameraMode('follow');
+  flightView.snapCamera('follow');
+
+  const sim = new FlightSim(state.mission, stats);
+  sim.partsInfo = state.parts;
+  const runner = makeRunner(getProgramWorkspace(), sim, {
+    log: (msg) => sim.log(msg, 'info')
+  });
+  state.sim = sim;
+  state.runner = runner;
+  state.resultShown = false;
+  state.lastScore = null;
+  lastLogKey = '';
+  $('#resultOverlay').classList.add('is-hidden');
+
+  runner.start();
+  sim.launch();
+  updateHud();
+  lastFrameTime = performance.now();
+}
+
+function abortFlight() {
+  if (!state.sim || !state.sim.isFlying) return;
+  state.sim.fail('Flight aborted by range safety.');
+  if (state.runner) state.runner.abort();
+  updateHud();
+}
+
+function onFlightFinished() {
+  if (!state.sim || !state.sim.isFinished || state.resultShown) return;
+  state.resultShown = true;
+  if (state.runner) state.runner.abort();
+  const sim = state.sim;
+  const score = computeScore(sim, state.stats, state.mission);
+  state.lastScore = score;
+  const ok = sim.status === 'success';
+  const icon = $('#resultIcon');
+  icon.className = `icon ${ok ? '' : 'fail'}`;
+  icon.innerHTML = `<i data-lucide="${ok ? 'trophy' : 'triangle-alert'}"></i>`;
+  $('#resultTitle').textContent = ok ? 'Mission complete' : 'Mission lost';
+  $('#resultSub').textContent = `${state.mission.name} · ${ok ? 'OBJECTIVE MET' : 'OBJECTIVE FAILED'}`;
+  $('#resultScore').textContent = String(score.score);
+  $('#resultFuel').textContent = `${score.fuelPct}%`;
+  $('#resultTime').textContent = fmtClock(score.flightTime);
+  $('#resultOutcome').textContent = sim.outcome || 'Telemetry closed.';
+  $('#resultOverlay').classList.remove('is-hidden');
+  refreshIcons();
+  updateHud();
+}
+
+function resetFlight() {
+  if (state.runner) { state.runner.abort(); state.runner = null; }
+  state.sim = null;
+  state.resultShown = false;
+  $('#resultOverlay').classList.add('is-hidden');
+  prepareFlightScene();
+  updateHud();
+}
+
+/* ================================================================ HUD update */
+let lastLogKey = '';
+function updateHud() {
+  const sim = state.sim;
+  const flying = sim && sim.isFlying;
+  const status = sim ? sim.status : 'ready';
+
+  $('#flightStatus').textContent = !sim ? 'PAD' : status === 'flying' ? 'IN FLIGHT' : status === 'success' ? 'SUCCESS' : status === 'failed' ? 'FAILED' : 'PAD';
+  $('#flightStatusPill').className = `pill ${status === 'success' ? 'ok' : status === 'failed' ? 'bad' : ''}`;
+  $('#flightPhase').textContent = (sim ? sim.phase : 'prelaunch').toUpperCase();
+  const programState = !state.runner ? 'IDLE' : state.runner.error ? 'ERROR' : state.runner.finished ? 'COMPLETE' : state.runner.started ? 'RUNNING' : 'IDLE';
+  $('#flightProgramState').textContent = programState;
+
+  const alt = sim ? sim.altitude : 0;
+  const vel = sim ? sim.vel : 0;
+  const fuel = sim ? sim.fuelPct : (state.stats?.propellantMass ? 100 : 0);
+  const throttle = sim ? sim.throttle : 0;
+  const gravity = sim ? sim.gravity : state.mission.launchGravity;
+  const distance = sim ? sim.distanceToTargetKm : state.mission.orbitAltitudeKm;
+
+  $('#tmAlt').innerHTML = alt >= 1000 ? `${(alt / 1000).toFixed(2)}<small>km</small>` : `${Math.round(alt)}<small>m</small>`;
+  $('#tmVel').innerHTML = `${vel >= 0 ? '+' : ''}${Math.round(vel)}<small>m/s</small>`;
+  $('#tmVel').parentElement.className = `tm ${vel < -20 ? 'warn' : ''}`;
+  $('#tmFuel').innerHTML = `${fuel.toFixed(fuel < 10 ? 1 : 0)}<small>%</small>`;
+  $('#tmFuel').parentElement.className = `tm ${fuel < 10 ? 'bad' : fuel < 30 ? 'warn' : ''}`;
+  $('#tmThrottle').innerHTML = `${Math.round(throttle)}<small>%</small>`;
+  $('#tmThrottle').parentElement.className = `tm ${throttle > 0 ? 'ok' : ''}`;
+  $('#tmTwr').innerHTML = `${gravity.toFixed(2)}<small>m/s²</small>`;
+  $('#tmDist').innerHTML = distance >= 1000 ? `${Math.round(distance).toLocaleString()}<small>km</small>` : `${distance.toFixed(1)}<small>km</small>`;
+
+  const progress = sim ? clamp(sim.progress, 0, 1) : 0;
+  $('#progressBar').style.width = `${progress * 100}%`;
+  $('#progressLabel').textContent = `${Math.round(progress * 100)}%`;
+  $('#missionClock').textContent = `T+${fmtClock(sim ? sim.t : 0)}`;
+
+  $('#launchBtn').disabled = !!flying;
+  $('#abortBtn').disabled = !flying;
+
+  if (sim) {
+    const key = `${sim.events.length}|${sim.events[0]?.msg}|${Math.floor(sim.t / 2)}`;
+    if (key !== lastLogKey) {
+      lastLogKey = key;
+      $('#flightLog').innerHTML = sim.events.slice(0, 9).map((e) =>
+        `<div class="entry ${e.type}"><span class="t">T+${fmtClock(e.t)}</span><span>${escapeHtml(e.msg)}</span></div>`
+      ).join('');
+    }
+  }
+}
+
+/* ================================================================= flight loop */
+function startFlightLoop() {
+  if (state.flightLoopOn) return;
+  state.flightLoopOn = true;
+  const token = ++flightLoopToken;
+  lastFrameTime = performance.now();
+
+  const frame = async (now) => {
+    if (token !== flightLoopToken || !state.flightLoopOn || state.mode !== 'launch') return;
+    const dtReal = Math.min(Math.max((now - lastFrameTime) / 1000, 0), 0.08);
+    lastFrameTime = now;
+    const sim = state.sim;
+
+    if (sim && sim.isFlying) {
+      const dt = clamp(dtReal * state.warp, 0, 2.4);
+      const steps = Math.max(1, Math.ceil(dt / 0.05));
+      const sub = dt / steps;
+      for (let i = 0; i < steps; i++) {
+        sim.step(sub);
+        if (sim.isFinished) break;
+      }
+      if (state.runner) state.runner.tick(dt);
+      await Promise.resolve();
+      await Promise.resolve();
+      if (token !== flightLoopToken) return;
+      if (sim.isFinished) onFlightFinished();
+    }
+
+    if (flightView) flightView.update(sim, dtReal, state.warp);
+    updateHud();
+    if (token === flightLoopToken && state.flightLoopOn && state.mode === 'launch') {
+      requestAnimationFrame(frame);
+    }
+  };
+  requestAnimationFrame(frame);
+}
+
+function stopFlightLoop() {
+  state.flightLoopOn = false;
+  flightLoopToken++;
+}
+
+/* ================================================================== export */
+function exportSubmission() {
+  const team = safeName($('#teamName').value || state.team);
+  const stats = state.stats || buildRocketStats(state.parts, state.engine, state.mission);
+  const ws = state.ws || state.headlessWs;
+  const program = ws ? serializeWorkspace(ws) : starterProgram();
+  const xml = ws ? workspaceXml(ws) : '';
+  const payload = {
+    schema: 'orbital-forge/submission/v1',
+    team: $('#teamName').value.trim() || 'Team',
+    missionId: state.mission.id,
+    missionName: state.mission.name,
+    mission: state.mission,
+    rocket: {
+      parts: state.parts,
+      engine: { ...state.engine },
+      height: Number(stats.height.toFixed(2)),
+      stages: stats.stages.length
+    },
+    program,
+    programXml: xml,
+    stats: {
+      totalMass: stats.totalMass,
+      wetMassT: Number(stats.wetMassT.toFixed(3)),
+      dryMass: stats.dryMass,
+      totalCost: Math.round(stats.totalCost),
+      deltaV: Math.round(stats.totalDeltaV),
+      twr: Number(stats.twr.toFixed(3)),
+      thrustVac: stats.thrustVac,
+      ispSl: stats.ispSl,
+      ispVac: stats.ispVac,
+      burnTime: stats.burnTime,
+      warnings: stats.warnings
+    },
+    exportedAt: new Date().toISOString()
+  };
+  downloadJSON(`${team}_submission.json`, payload);
+  toast(`Submission exported: ${team}_submission.json`, 'ok');
+}
+
+/* ================================================================== import */
+async function importMissionFile(file) {
+  try {
+    const text = await file.text();
+    const raw = JSON.parse(text);
+    if (!raw || typeof raw !== 'object' || (!raw.constraints && !raw.destination)) {
+      throw new Error('This file is not a mission room.');
+    }
+    state.mission = normalizeMission(raw);
+    renderMissionUi();
+    if (state.runner) { state.runner.abort(); state.runner = null; }
+    state.sim = null;
+    state.resultShown = false;
+    $('#resultOverlay').classList.add('is-hidden');
+    if (flightView) prepareFlightScene();
+    toast(`Mission loaded: ${state.mission.name}`, 'ok');
+  } catch (err) {
+    toast(`Mission import failed: ${err.message}`, 'bad');
+  }
+}
+
+/* ==================================================================== boot */
+function bindEvents() {
+  $('#teamName').value = state.team;
+  $('#teamName').addEventListener('input', (e) => {
+    state.team = e.target.value;
+    localStorage.setItem('of.team', state.team);
+  });
+
+  $$('.mode-tab').forEach((tab) => tab.addEventListener('click', () => setMode(tab.dataset.mode)));
+
+  $('#exportBtn').addEventListener('click', exportSubmission);
+  $('#resultExport').addEventListener('click', exportSubmission);
+  $('#importMissionBtn').addEventListener('click', () => $('#missionFile').click());
+  $('#missionFile').addEventListener('change', async (e) => {
+    const f = e.target.files?.[0];
+    if (f) await importMissionFile(f);
+    e.target.value = '';
+  });
+
+  $('#resetBtn').addEventListener('click', () => {
+    state.parts = defaultRocketParts();
+    onChangeDesign();
+    toast('Default stack restored.', '');
+  });
+
+  $('#starterBtn').addEventListener('click', resetStarterProgram);
+  $('#runProgramBtn').addEventListener('click', startFlight);
+  $('#launchBtn').addEventListener('click', (e) => {
+    e.preventDefault();
+    if (state.sim?.isFlying) return;
+    startFlight();
+  });
+  $('#abortBtn').addEventListener('click', abortFlight);
+  $('#resetFlightBtn').addEventListener('click', resetFlight);
+  $('#resultRetry').addEventListener('click', () => { $('#resultOverlay').classList.add('is-hidden'); startFlight(); });
+  $('#resultClose').addEventListener('click', () => $('#resultOverlay').classList.add('is-hidden'));
+
+  $$('.warp-btn').forEach((b) => b.addEventListener('click', () => {
+    state.warp = Number(b.dataset.warp);
+    $$('.warp-btn').forEach((x) => x.classList.toggle('active', x === b));
+  }));
+  $$('.hud-cam button').forEach((b) => b.addEventListener('click', () => {
+    flightView?.setCameraMode(b.dataset.cam);
+    $$('.hud-cam button').forEach((x) => x.classList.toggle('active', x === b));
+  }));
+
+  $$('.drawer-toggle').forEach((b) => b.addEventListener('click', () => {
+    const target = document.getElementById(b.dataset.drawer);
+    if (!target) return;
+    target.classList.add('open');
+    $('#drawerBackdrop').classList.add('show');
+  }));
+  $('#drawerBackdrop').addEventListener('click', closeDrawers);
+
+  // Drop a catalog part (or move an installed part) anywhere in the 3D bay.
+  const vabViewport = $('#vabViewport');
+  vabViewport.addEventListener('dragover', (e) => {
+    if (!isPartDrag(e)) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = dragPayload?.kind === 'move' ? 'move' : 'copy';
+    setVabDropActive(true);
+  });
+  vabViewport.addEventListener('dragleave', (e) => {
+    if (e.relatedTarget && vabViewport.contains(e.relatedTarget)) return;
+    setVabDropActive(false);
+  });
+  vabViewport.addEventListener('drop', (e) => {
+    if (!isPartDrag(e)) return;
+    e.preventDefault();
+    const payload = readPartDrag(e);
+    let part = null;
+    if (payload?.kind === 'new') {
+      if (PART_DEFS[payload.type]) part = createPart(payload.type);
+    } else if (payload?.kind === 'move') {
+      const from = state.parts.findIndex((p) => p.id === payload.id);
+      if (from >= 0) [part] = state.parts.splice(from, 1);
+    }
+    endPartDrag();
+    if (part) {
+      state.parts.push(part); // install at the top of the stack
+      onChangeDesign({ immediate: true });
+    }
+  });
+
+  // A long-press touch drag also emits a click; swallow that one click.
+  document.addEventListener('click', (e) => {
+    if (!touchSuppressClick) return;
+    e.stopPropagation();
+    e.preventDefault();
+  }, true);
+
+  window.addEventListener('resize', () => {
+    vabView?.resize();
+    flightView?.resize();
+    if (state.mode === 'blocks') resizeWorkspace(state.ws);
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') closeDrawers();
+  });
+
+  window.addEventListener('load', refreshIcons);
+  setTimeout(refreshIcons, 400);
+}
+
+function init() {
+  renderCatalog();
+  initEngineControls();
+  renderStack();
+  renderMissionUi();
+  vabView = new VabView($('#vabCanvas'));
+
+  bindEvents();
+  updateStatsUi();
+  vabView.setRocket(state.parts, state.engine);
+
+  if (window.location.hash === '#launch') setMode('launch');
+  refreshIcons();
+
+  // Warm the Blockly module without touching the hidden container.
+  setTimeout(() => { updateStatsUi(); }, 60);
+}
+
+// Debug hook: inspect scene state from the console with #debug in the URL.
+if (window.location.hash === '#debug') {
+  window.__of = { state, flight: () => flightView, vab: () => vabView };
+}
+
+init();

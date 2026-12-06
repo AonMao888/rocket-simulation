@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Orbital Forge — 3D Rocket Engineering Competition</title>
+  <meta name="description" content="Design rockets in 3D, program flight computers with blocks, and compete in planetary mission rooms." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="css/styles.css" />
+  <script src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js" defer></script>
+</head>
+<body>
+  <canvas id="starCanvas" aria-hidden="true"
+    style="position:fixed;inset:0;width:100%;height:100%;z-index:0;pointer-events:none;opacity:.65"></canvas>
+
+  <header class="topbar">
+    <a class="brand" href="index.html" aria-label="Orbital Forge home">
+      <span class="brand-mark"><i data-lucide="rocket"></i></span>
+      <span class="brand-text">
+        <b>ORBITAL FORGE</b>
+        <span>ROCKET ENGINEERING LAB</span>
+      </span>
+    </a>
+    <div class="spacer"></div>
+    <nav class="top-nav" aria-label="Primary">
+      <a class="nav-link" href="#roles">Roles</a>
+      <a class="nav-link" href="#systems">Systems</a>
+      <a class="nav-link" href="student.html">Studio</a>
+      <a class="nav-link" href="judge.html">Console</a>
+    </nav>
+    <span class="mission-chip">
+      <span class="dot"></span>
+      <span class="label">Season</span>
+      <span class="value">07 · Orbit Trials</span>
+    </span>
+    <a class="btn btn-ghost btn-sm" href="tutorial.html" title="Flight School · tutorial and field manual">
+      <i data-lucide="graduation-cap"></i>
+      <span>Flight School</span>
+    </a>
+    <a class="btn btn-primary btn-sm" href="student.html">
+      <i data-lucide="play"></i>
+      <span>Launch</span>
+    </a>
+  </header>
+
+  <main class="landing">
+    <section class="hero">
+      <div>
+        <div class="eyebrow">Competition portal · Role selection</div>
+        <h1>Design it.<br />Code it.<br /><span class="accent">Fly it.</span></h1>
+        <p class="lead">
+          Build a launch vehicle in the 3D assembly bay, write its flight computer
+          with drag-and-drop blocks, then fly the mission against real orbital mechanics.
+          Engineers compete. Judges command the mission rooms.
+        </p>
+        <div class="hero-actions">
+          <a class="btn btn-primary" href="student.html">
+            <i data-lucide="wrench"></i>
+            <span>Student Engineering Studio</span>
+            <i data-lucide="arrow-right"></i>
+          </a>
+          <a class="btn btn-ghost" href="judge.html">
+            <i data-lucide="gavel"></i>
+            <span>Judge Console</span>
+          </a>
+        </div>
+        <div class="hero-stats">
+          <div class="hero-stat"><b>4</b><span>Propellant chemistries</span></div>
+          <div class="hero-stat"><b>6</b><span>Interactive 3D parts</span></div>
+          <div class="hero-stat"><b>100×</b><span>Time warp</span></div>
+          <div class="hero-stat"><b>3</b><span>Mission objectives</span></div>
+        </div>
+      </div>
+
+      <div class="orbit-art" aria-hidden="true">
+        <div class="orbit-ring r1"></div>
+        <div class="orbit-ring r2"></div>
+        <div class="orbit-ring r3"></div>
+        <div class="orbit-planet"></div>
+        <svg class="orbit-ship" viewBox="0 0 120 160" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <linearGradient id="hull" x1="20" y1="10" x2="105" y2="130" gradientUnits="userSpaceOnUse">
+              <stop stop-color="#ffffff" /><stop offset="0.55" stop-color="#c9d7e8" /><stop offset="1" stop-color="#75879f" />
+            </linearGradient>
+            <linearGradient id="flame" x1="60" y1="112" x2="60" y2="160" gradientUnits="userSpaceOnUse">
+              <stop stop-color="#9ff6ff" /><stop offset="0.45" stop-color="#4de6ff" /><stop offset="1" stop-color="#ffb545" stop-opacity="0" />
+            </linearGradient>
+            <linearGradient id="fin" x1="20" y1="80" x2="50" y2="130" gradientUnits="userSpaceOnUse">
+              <stop stop-color="#3cc9e8" /><stop offset="1" stop-color="#146a86" />
+            </linearGradient>
+          </defs>
+          <path d="M60 4c14 12 24 34 24 62v38l-12 14H48L36 104V66C36 38 46 16 60 4Z" fill="url(#hull)" />
+          <path d="M60 4c6 5 11 13 16 24-6 3-11 4-16 4s-10-1-16-4C49 17 54 9 60 4Z" fill="#2c3a4d" />
+          <circle cx="60" cy="52" r="10" fill="#0a2438" stroke="#7feaff" stroke-width="3" />
+          <circle cx="60" cy="52" r="4" fill="#9ff6ff" />
+          <path d="M36 88 12 122l24-4 10-18-10-12ZM84 88l24 34-24-4-10-18 10-12Z" fill="url(#fin)" />
+          <rect x="44" y="106" width="32" height="8" rx="3" fill="#1b2a3b" />
+          <path d="M50 114h20l-4 34-6 8-6-8-4-34Z" fill="url(#flame)" />
+        </svg>
+        <span class="orbit-tag t1">T−00:00:00</span>
+        <span class="orbit-tag t2">Δv 7.13 km/s</span>
+        <span class="orbit-tag t3">TWR 3.34</span>
+        <span class="orbit-tag t4">Mission room live</span>
+      </div>
+    </section>
+
+    <section id="roles" class="role-grid" aria-label="Choose your role">
+      <article class="role-card">
+        <div class="role-head">
+          <div>
+            <div class="kicker">Role 01 · Engineering</div>
+            <h2>Student Studio</h2>
+          </div>
+          <div class="role-icon"><i data-lucide="rocket"></i></div>
+        </div>
+        <p>Assemble a stack in the VAB, tune the engine, and write a flight program that survives launch, transfer and touchdown.</p>
+        <ul class="role-list">
+          <li><i data-lucide="check-circle-2"></i> 3D vehicle assembly with live mass, cost, TWR &amp; Δv</li>
+          <li><i data-lucide="check-circle-2"></i> Blockly flight computer with aerospace sensors</li>
+          <li><i data-lucide="check-circle-2"></i> Time-warped flight sim with telemetry HUD</li>
+          <li><i data-lucide="check-circle-2"></i> One-click <code class="role-code">[Team]_submission.json</code></li>
+        </ul>
+        <a class="btn btn-primary" href="student.html">
+          <span><i data-lucide="wrench"></i> Enter Engineering Studio</span>
+          <i data-lucide="arrow-up-right"></i>
+        </a>
+        <div class="role-footnote">Auto-loads the default Earth → Moon room</div>
+      </article>
+
+      <article class="role-card judge">
+        <div class="role-head">
+          <div>
+            <div class="kicker">Role 02 · Mission control</div>
+            <h2>Judge Console</h2>
+          </div>
+          <div class="role-icon"><i data-lucide="gavel"></i></div>
+        </div>
+        <p>Author planetary mission rooms, import the whole field's submissions, and run automated scoring with a live leaderboard.</p>
+        <ul class="role-list">
+          <li><i data-lucide="check-circle-2"></i> Moon, Mars, Saturn or fully custom physics rooms</li>
+          <li><i data-lucide="check-circle-2"></i> Budget, mass and mission-goal constraints</li>
+          <li><i data-lucide="check-circle-2"></i> Multi-file import + automated flight evaluation</li>
+          <li><i data-lucide="check-circle-2"></i> Ranked by completion, fuel, time and touchdown</li>
+        </ul>
+        <a class="btn btn-ghost" href="judge.html">
+          <span><i data-lucide="shield-check"></i> Open Judge Console</span>
+          <i data-lucide="arrow-up-right"></i>
+        </a>
+        <div class="role-footnote">Mission rooms export as <span class="mono">mission_room.json</span></div>
+      </article>
+    </section>
+
+    <section id="systems" class="feature-strip" aria-label="Simulation systems">
+      <div class="feature">
+        <span class="num">SYS / 01</span>
+        <b>Real engineering numbers</b>
+        <p>Tsiolkovsky Δv per stage, pressure-dependent Isp, TWR at liftoff, mass-flow burn time and exponential atmosphere drag.</p>
+      </div>
+      <div class="feature">
+        <span class="num">SYS / 02</span>
+        <b>Hybrid 3D assets</b>
+        <p>Detailed procedural meshes render instantly. Drop a matching <span class="mono">.glb</span> into <span class="mono">/models</span> and it upgrades automatically.</p>
+      </div>
+      <div class="feature">
+        <span class="num">SYS / 03</span>
+        <b>No build step</b>
+        <p>Pure ES modules, Three.js import maps and CDN Blockly. Open with Live Server or any static HTTP server — no bundler.</p>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <span>© 2026 Orbital Forge · Educational flight dynamics</span>
+    <span>Vanilla ES6 · Three.js · Blockly · Pure CSS</span>
+    <a href="student.html">Start a mission →</a>
+  </footer>
+
+  <script>
+    window.addEventListener('load', () => {
+      if (window.lucide) window.lucide.createIcons();
+      const c = document.getElementById('starCanvas');
+      const ctx = c.getContext('2d');
+      let stars = [];
+      const resize = () => {
+        c.width = innerWidth; c.height = innerHeight;
+        const n = Math.min(220, Math.floor(innerWidth * innerHeight / 9000));
+        stars = Array.from({ length: n }, () => ({
+          x: Math.random() * c.width,
+          y: Math.random() * c.height,
+          r: Math.random() * 1.3 + 0.2,
+          p: Math.random() * Math.PI * 2,
+          s: 0.4 + Math.random() * 1.4
+        }));
+      };
+      resize();
+      addEventListener('resize', resize);
+      const loop = (t) => {
+        ctx.clearRect(0, 0, c.width, c.height);
+        for (const s of stars) {
+          const a = 0.25 + Math.abs(Math.sin(t * 0.0007 * s.s + s.p)) * 0.65;
+          ctx.fillStyle = `rgba(170, 230, 255, ${a})`;
+          ctx.beginPath();
+          ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        requestAnimationFrame(loop);
+      };
+      requestAnimationFrame(loop);
+    });
+  </script>
+</body>
+</html>

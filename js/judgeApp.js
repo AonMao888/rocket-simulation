@@ -1,0 +1,770 @@
+/* =========================================================================
+   judgeApp.js — Mission room builder, submission import, evaluation arena
+   ========================================================================= */
+
+import * as THREE from 'three';
+import {
+  DESTINATIONS, GOALS, DEFAULT_ENGINE, PART_DEFS, defaultMission, normalizeMission,
+  buildRocketStats, FlightSim, computeScore, clamp
+} from './physics.js';
+import {
+  createRocket, createCelestialBody, createStars, createLaunchPad, disposeObject,
+  updateRocketFX
+} from './modelLoader.js';
+import { createHeadlessWorkspace, makeRunner, starterProgram } from './blocklySetup.js';
+
+const $ = (sel, root = document) => root.querySelector(sel);
+const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
+
+/* ------------------------------------------------------------------ state */
+const state = {
+  mission: defaultMission(),
+  destination: 'moon',
+  goal: 'orbit',
+  teams: [],
+  selectedId: null,
+  warp: 20,
+  sim: null,
+  runner: null,
+  runTeam: null,
+  runStats: null,
+  runAnimated: false,
+  evaluating: false,
+  runFinalized: false
+};
+
+let arenaView = null;
+let idCounter = 0;
+
+/* ---------------------------------------------------------------- helpers */
+const escapeHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const fmtClock = (sec) => {
+  const s = Math.max(0, Math.floor(sec));
+  return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+};
+const fmtMoney = (n) => n >= 1e6 ? `$${(n / 1e6).toFixed(2).replace(/\.?0+$/, '')}M` : n >= 1e3 ? `$${Math.round(n / 1e3)}k` : `$${Math.round(n)}`;
+const nextFrame = () => new Promise((r) => setTimeout(r, 16));
+const refreshIcons = () => { try { window.lucide?.createIcons?.(); } catch { /* icons are optional */ } };
+
+function toast(message, type = '') {
+  const el = $('#toast');
+  el.textContent = message;
+  el.className = `toast show ${type}`;
+  clearTimeout(toast._t);
+  toast._t = setTimeout(() => { el.className = 'toast'; }, 3800);
+}
+
+function downloadJSON(filename, data) {
+  const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = filename;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1500);
+}
+
+/* ================================================================ arena 3D */
+const ARENA_RADIUS = 30;
+
+class ArenaView {
+  constructor(canvas) {
+    this.canvas = canvas;
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false });
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.1;
+
+    this.scene = new THREE.Scene();
+    this.scene.background = new THREE.Color(0x02060c);
+    this.camera = new THREE.PerspectiveCamera(48, 1, 0.1, 3000);
+    this.camera.position.set(17, 38, 32);
+
+    this.scene.add(new THREE.HemisphereLight(0xa9e8ff, 0x071018, 0.95));
+    const sun = new THREE.DirectionalLight(0xfff4e0, 3.1);
+    sun.position.set(90, 140, 70);
+    this.scene.add(sun);
+    const fill = new THREE.DirectionalLight(0x4d9cff, 0.5);
+    fill.position.set(-80, -30, -60);
+    this.scene.add(fill);
+
+    this.scene.add(createStars({ count: 2200, minRadius: 420, maxRadius: 1100 }));
+
+    this.anchor = new THREE.Group();
+    this.scene.add(this.anchor);
+    this.rocket = null;
+    this.bodyGroup = null;
+    this.padGroup = null;
+    this.bodyKind = null;
+    this.time = 0;
+    this.look = new THREE.Vector3(0, ARENA_RADIUS, 0);
+    this.team = null;
+
+    this.setWorld('earth');
+    this._observe();
+  }
+
+  _observe() {
+    this.ro = new ResizeObserver(() => this.resize());
+    this.ro.observe(this.canvas.parentElement);
+    this.resize();
+  }
+
+  resize() {
+    const el = this.canvas.parentElement;
+    if (!el) return;
+    const w = Math.max(1, el.clientWidth);
+    const h = Math.max(1, el.clientHeight);
+    this.renderer.setSize(w, h, false);
+    this.camera.aspect = w / h;
+    this.camera.updateProjectionMatrix();
+  }
+
+  setWorld(kind) {
+    const k = (kind === 'earth' || DESTINATIONS[kind]) ? kind : 'custom';
+    if (this.bodyGroup) disposeObject(this.bodyGroup);
+    if (this.padGroup) disposeObject(this.padGroup);
+    this.bodyKind = k;
+    this.bodyGroup = createCelestialBody(k, { radius: ARENA_RADIUS, external: true, clouds: true });
+    this.scene.add(this.bodyGroup);
+    this.padGroup = createLaunchPad({ size: 0.55 });
+    this.padGroup.position.set(0, ARENA_RADIUS, 0);
+    this.scene.add(this.padGroup);
+    this.anchor.position.set(0, ARENA_RADIUS + 0.4, 0);
+    this.anchor.rotation.set(0, 0, 0);
+  }
+
+  setTeam(team) {
+    this.team = team;
+    if (this.rocket) { disposeObject(this.rocket); this.rocket = null; }
+    if (!team) return;
+    const rocket = createRocket(team.parts, team.engine, { withFlames: true, external: true });
+    rocket.rotation.y = Math.PI * 0.12;
+    this.anchor.add(rocket);
+    this.rocket = rocket;
+    this.setWorld('earth');
+    this.snapCamera();
+  }
+
+  snapCamera() {
+    const h = this.rocket?.userData?.height || 16;
+    const dist = 9 + h * 0.8;
+    this.camera.position.set(dist * 0.55, ARENA_RADIUS + dist * 0.3, dist * 1.05);
+    this.look.set(0, ARENA_RADIUS + h * 0.45, 0);
+    this.camera.lookAt(this.look);
+  }
+
+  update(sim, dt = 0.016) {
+    this.time += dt;
+    const targetKind = sim && sim.phase === 'descent' ? sim.mission.destination : 'earth';
+    if (targetKind !== this.bodyKind) this.setWorld(targetKind);
+
+    const h = this.rocket?.userData?.height || 16;
+    let vis = 0.2;
+    if (sim) {
+      if (sim.phase === 'descent') vis = 0.3 + clamp(sim.altitude / Math.max(1, sim.descentStartAltitude), 0, 1) * 42;
+      else if (sim.phase === 'transfer') vis = 58;
+      else if (sim.phase === 'complete' && sim.status === 'success' && sim.touchdownSpeed > 0) vis = 0.3;
+      else vis = clamp(sim.altitude / Math.max(1000, sim.orbitAltitude), 0, 1.05) * 58;
+    }
+    this.anchor.position.y = ARENA_RADIUS + 0.4 + vis;
+    if (this.rocket) {
+      this.rocket.rotation.z = -THREE.MathUtils.degToRad(sim ? sim.pitch : 0) * 0.9;
+      this.rocket.rotation.y = Math.PI * 0.12 + (sim ? sim.t * 0.01 : 0);
+    }
+    if (this.bodyGroup) this.bodyGroup.rotation.y += dt * 0.01;
+    if (this.padGroup) this.padGroup.visible = !sim || sim.phase !== 'descent';
+    updateRocketFX(this.rocket, this.time, sim ? sim.throttle : 0, !!sim && sim.isFlying);
+
+    if (this.team) {
+      const a = this.anchor.position;
+      const dist = 9 + h * 0.8;
+      const desired = new THREE.Vector3(a.x + dist * 0.5, a.y + dist * 0.28, a.z + dist * 1.02);
+      const look = new THREE.Vector3(a.x, a.y + h * 0.5, a.z);
+      const k = 1 - Math.exp(-dt * 3.1);
+      this.camera.position.lerp(desired, k);
+      this.look.lerp(look, k);
+      this.camera.lookAt(this.look);
+    }
+    this.renderer.render(this.scene, this.camera);
+  }
+}
+
+/* =============================================================== room form */
+function readRoom() {
+  const goal = GOALS[state.goal] ? state.goal : 'orbit';
+  return normalizeMission({
+    ...state.mission,
+    name: $('#judgeName').value.trim() || 'Untitled Mission Room',
+    author: $('#judgeAuthor').value.trim() || 'Judge',
+    destination: state.destination,
+    gravity: $('#jGravity').value,
+    pressure: $('#jPressure').value,
+    distanceKm: $('#jDistance').value,
+    targetRadiusKm: $('#jTarget').value,
+    orbitAltitudeKm: $('#judgeOrbit').value,
+    transferDeltaV: $('#jTransfer').value,
+    constraints: {
+      maxBudget: $('#jBudget').value,
+      maxMass: $('#jMass').value,
+      goal,
+      maxTouchdownSpeed: $('#jTouchdown').value
+    }
+  });
+}
+
+function fillRoomForm(mission) {
+  const m = normalizeMission(mission);
+  state.mission = m;
+  state.destination = m.destination;
+  state.goal = m.constraints.goal;
+  $('#judgeName').value = m.name;
+  $('#judgeAuthor').value = m.author;
+  $('#judgeOrbit').value = m.orbitAltitudeKm;
+  $('#jGravity').value = m.gravity;
+  $('#jPressure').value = m.pressure;
+  $('#jDistance').value = m.distanceKm;
+  $('#jTarget').value = m.targetRadiusKm;
+  $('#jTransfer').value = m.transferDeltaV;
+  $('#jBudget').value = m.constraints.maxBudget;
+  $('#jMass').value = m.constraints.maxMass;
+  $('#jTouchdown').value = m.constraints.maxTouchdownSpeed;
+  $$('[data-dest]').forEach((b) => b.classList.toggle('active', b.dataset.dest === state.destination));
+  $$('[data-goal]').forEach((b) => b.classList.toggle('active', b.dataset.goal === state.goal));
+  updateRoomBadge();
+}
+
+function updateRoomBadge() {
+  const badge = $('#roomBadge');
+  const dest = DESTINATIONS[state.destination]?.label || 'Custom';
+  const goal = GOALS[state.goal]?.short || 'Orbit';
+  const g = Number($('#jGravity').value) || 0;
+  const p = Number($('#jPressure').value) || 0;
+  const orbit = Number($('#judgeOrbit').value) || 0;
+  badge.textContent = `${dest} · ${goal}`;
+  $('#roomHint').textContent = `${dest} room · g ${g.toFixed(2)} m/s² · ${p.toFixed(2)} kPa · target ${orbit} km · goal ${goal}.`;
+}
+
+function applyPreset(key) {
+  if (!DESTINATIONS[key]) return;
+  state.destination = key;
+  const p = DESTINATIONS[key];
+  $('#jGravity').value = p.gravity;
+  $('#jPressure').value = p.pressure;
+  $('#jDistance').value = p.distanceKm;
+  $('#jTarget').value = p.radiusKm;
+  $('#judgeOrbit').value = p.orbitKm;
+  $('#jTransfer').value = p.transferDeltaV;
+  $$('[data-dest]').forEach((b) => b.classList.toggle('active', b.dataset.dest === key));
+  onRoomChanged(true);
+}
+
+function onRoomChanged(invalidate = true) {
+  state.mission = readRoom();
+  updateRoomBadge();
+  if (invalidate) invalidateResults();
+}
+
+function invalidateResults() {
+  if (state.evaluating) return;
+  state.sim = null;
+  state.runner = null;
+  state.runTeam = null;
+  state.runStats = null;
+  state.runFinalized = false;
+  state.runAnimated = false;
+  for (const team of state.teams) {
+    team.result = null;
+    team.lastSim = null;
+  }
+  renderLeaderboard();
+  renderTeams();
+  updateArenaHud();
+  arenaView?.snapCamera();
+  setEvalStatus('Room changed · re-evaluate field');
+}
+
+function setGoal(goal) {
+  if (!GOALS[goal]) return;
+  state.goal = goal;
+  $$('[data-goal]').forEach((b) => b.classList.toggle('active', b.dataset.goal === goal));
+  onRoomChanged(true);
+}
+
+/* ============================================================== submissions */
+function parseSubmission(raw, fileName) {
+  if (!raw || typeof raw !== 'object') throw new Error('invalid JSON');
+  const rawParts = raw.rocket?.parts || raw.parts;
+  if (!Array.isArray(rawParts) || rawParts.length === 0) throw new Error('missing rocket parts');
+  const parts = rawParts.filter((p) => p && PART_DEFS[p.type]);
+  if (!parts.length) throw new Error('no recognisable rocket parts');
+  const engine = { ...DEFAULT_ENGINE, ...(raw.rocket?.engine || raw.engine || {}) };
+  const program = raw.program || raw.programXml || starterProgram();
+  const fallbackName = String(fileName || 'Team').replace(/_submission\.json$/i, '').replace(/_/g, ' ') || 'Team';
+  const team = String(raw.team || fallbackName).slice(0, 32);
+  return {
+    id: `team-${++idCounter}-${Date.now().toString(36)}`,
+    team,
+    fileName,
+    missionId: raw.missionId || '',
+    missionName: raw.missionName || 'Submission',
+    sourceMission: raw.mission || null,
+    parts,
+    engine,
+    program,
+    stats: buildRocketStats(parts, engine, state.mission),
+    result: null,
+    lastSim: null,
+    running: false
+  };
+}
+
+async function handleSubmissionFiles(files) {
+  let added = 0;
+  for (const file of files) {
+    if (!/\.json$/i.test(file.name)) { toast(`${file.name}: expected JSON`, 'bad'); continue; }
+    try {
+      const raw = JSON.parse(await file.text());
+      const team = parseSubmission(raw, file.name);
+      state.teams.push(team);
+      added++;
+    } catch (err) {
+      toast(`${file.name}: ${err.message}`, 'bad');
+    }
+  }
+  if (added) {
+    renderTeams();
+    renderLeaderboard();
+    updateTeamCounts();
+    if (!state.selectedId) selectTeam(state.teams[0].id);
+    toast(`${added} submission${added === 1 ? '' : 's'} imported.`, 'ok');
+  }
+}
+
+function updateTeamCounts() {
+  const n = state.teams.length;
+  $('#judgeTeamCount').textContent = `${n} team${n === 1 ? '' : 's'}`;
+  $('#teamCountBadge').textContent = `${n} imported`;
+  $('#rosterCount').textContent = `${n} team${n === 1 ? '' : 's'}`;
+  $('#evalAllBtn').disabled = n === 0 || state.evaluating;
+  $('#clearTeamsBtn').disabled = n === 0 || state.evaluating;
+}
+
+function getSelectedTeam() {
+  return state.teams.find((t) => t.id === state.selectedId) || null;
+}
+
+/** True when a submission was authored against a materially different room. */
+function roomMismatch(team) {
+  if (!team) return false;
+  const src = team.sourceMission || {};
+  const room = state.mission;
+  if (team.missionId && team.missionId !== room.id) return true;
+  if (src.destination && src.destination !== room.destination) return true;
+  if (src.constraints?.goal && src.constraints.goal !== room.constraints.goal) return true;
+  const srcOrbit = Number(src.orbitAltitudeKm);
+  if (Number.isFinite(srcOrbit) && srcOrbit > 0 && srcOrbit !== Number(room.orbitAltitudeKm)) return true;
+  return false;
+}
+
+function renderTeams() {
+  const list = $('#teamList');
+  if (!state.teams.length) {
+    list.innerHTML = '<div class="empty-note">No submissions imported yet</div>';
+    updateTeamCounts();
+    return;
+  }
+  list.innerHTML = state.teams.map((team) => {
+    const r = team.result;
+    const initials = team.team.split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase();
+    return `
+      <button class="team-row ${team.id === state.selectedId ? 'active' : ''}" data-team="${team.id}">
+        <span class="avatar">${escapeHtml(initials)}</span>
+        <span class="info">
+          <b>${escapeHtml(team.team)}</b>
+          <span>${roomMismatch(team) ? '⚠ other room · ' : ''}${escapeHtml(team.missionName)} · ${team.stats.stages.length} stages</span>
+        </span>
+        <span class="score-chip ${r ? '' : 'pending'}">${r ? r.score : (team.running ? '···' : '—')}</span>
+      </button>`;
+  }).join('');
+  list.onclick = (e) => {
+    const row = e.target.closest('[data-team]');
+    if (row) selectTeam(row.dataset.team);
+  };
+  updateTeamCounts();
+}
+
+function selectTeam(id) {
+  if (state.evaluating) { toast('Evaluation in progress — hold selection.', 'bad'); return; }
+  state.selectedId = id;
+  state.sim = null;
+  state.runner = null;
+  state.runTeam = null;
+  state.runStats = null;
+  state.runFinalized = false;
+  state.runAnimated = false;
+  const team = getSelectedTeam();
+  if (arenaView) arenaView.setTeam(team);
+  $('#arenaPlaceholder').classList.toggle('is-hidden', !!team);
+  $('#runSelectedBtn').disabled = !team;
+  $('#previewTeamBtn').disabled = !team;
+  $('#arenaTeam').innerHTML = team
+    ? `${escapeHtml(team.team)}<small id="arenaMission">${escapeHtml(team.missionName)}${roomMismatch(team) ? ' · room mismatch' : ''}</small>`
+    : 'No team loaded<small id="arenaMission">Import a submission to begin</small>';
+  renderTeams();
+  renderLeaderboard();
+  updateArenaHud();
+  refreshIcons();
+}
+
+/* =============================================================== evaluation */
+function sortTeams() {
+  return [...state.teams].sort((a, b) => {
+    const ar = a.result;
+    const br = b.result;
+    if (!ar && !br) return a.team.localeCompare(b.team);
+    if (!ar) return 1;
+    if (!br) return -1;
+    if (ar.completed !== br.completed) return ar.completed ? -1 : 1;
+    if (br.score !== ar.score) return br.score - ar.score;
+    if (br.fuelPct !== ar.fuelPct) return br.fuelPct - ar.fuelPct;
+    if (ar.flightTime !== br.flightTime) return ar.flightTime - br.flightTime;
+    return ar.touchdownSpeed - br.touchdownSpeed;
+  });
+}
+
+function renderLeaderboard() {
+  const body = $('#leaderboardBody');
+  if (!state.teams.length) {
+    body.innerHTML = `<tr><td colspan="8" style="text-align:center;padding:26px;color:var(--faint);font-family:var(--font-mono);font-size:10px;letter-spacing:0.1em;">NO FLIGHTS EVALUATED</td></tr>`;
+    $('#leaderboardStatus').textContent = 'Awaiting runs';
+    return;
+  }
+  const sorted = sortTeams();
+  let rank = 0;
+  body.innerHTML = sorted.map((team) => {
+    const r = team.result;
+    const has = !!r;
+    if (has) rank++;
+    const status = team.running ? ['RUNNING', 'status-run'] : r ? (r.completed ? ['SUCCESS', 'status-ok'] : ['FAILED', 'status-fail']) : ['PENDING', 'muted'];
+    return `
+      <tr data-team="${team.id}" class="${team.id === state.selectedId ? 'active' : ''}" style="cursor:pointer">
+        <td class="rank ${has && rank <= 3 ? 'top' + rank : ''}">${has ? String(rank).padStart(2, '0') : '—'}</td>
+        <td class="team-name">${escapeHtml(team.team)}<small>${escapeHtml(team.missionName || 'submission')}</small></td>
+        <td class="col-status ${status[1]}">${status[0]}</td>
+        <td class="points">${has ? r.score : '—'}<small>/1000</small></td>
+        <td class="num">${has ? `${r.fuelPct.toFixed(1)}%` : '—'}</td>
+        <td class="num col-time">${has ? fmtClock(r.flightTime) : '—'}</td>
+        <td class="num col-touch">${has && r.touchdownSpeed > 0 ? `${r.touchdownSpeed.toFixed(1)} m/s` : '—'}</td>
+        <td class="num col-cost">${fmtMoney(team.stats.totalCost)}</td>
+      </tr>`;
+  }).join('');
+  const evaluated = state.teams.filter((t) => t.result).length;
+  $('#leaderboardStatus').textContent = `${evaluated}/${state.teams.length} evaluated`;
+  body.onclick = (e) => {
+    const row = e.target.closest('[data-team]');
+    if (row) selectTeam(row.dataset.team);
+  };
+}
+
+function setEvalStatus(text, running = false) {
+  $('#evalStatus').textContent = text;
+  $('#evalDot').className = `dot ${running ? 'run' : ''}`;
+}
+
+function setBusy(busy) {
+  state.evaluating = busy;
+  $('#runSelectedBtn').disabled = busy || !getSelectedTeam();
+  $('#evalAllBtn').disabled = busy || state.teams.length === 0;
+  $('#clearTeamsBtn').disabled = busy || state.teams.length === 0;
+  $('#submissionInput').disabled = busy;
+}
+
+function startSelectedRun() {
+  const team = getSelectedTeam();
+  if (!team || state.evaluating) return;
+  if (state.sim?.isFlying) { toast('A flight is already running.', 'bad'); return; }
+
+  const stats = buildRocketStats(team.parts, team.engine, state.mission);
+  team.stats = stats;
+  state.runStats = stats;
+  state.runTeam = team;
+  state.runFinalized = false;
+  state.runAnimated = true;
+  state.sim = new FlightSim(state.mission, stats);
+  state.runner = makeRunner(createHeadlessWorkspace(team.program), state.sim);
+  setBusy(true);
+  setEvalStatus(`Running ${team.team}…`, true);
+  $('#arenaPlaceholder').classList.add('is-hidden');
+  arenaView.setTeam(team);
+  state.sim.launch();
+  state.runner.start();
+  updateArenaHud();
+}
+
+function finalizeAnimatedRun() {
+  if (state.runFinalized || !state.sim) return;
+  state.runFinalized = true;
+  state.runAnimated = false;
+  const sim = state.sim;
+  const team = state.runTeam;
+  if (state.runner) state.runner.abort();
+  const result = {
+    ...computeScore(sim, state.runStats, state.mission),
+    cost: Math.round(state.runStats.totalCost),
+    massT: state.runStats.wetMassT,
+    deltaV: Math.round(state.runStats.totalDeltaV)
+  };
+  if (team) {
+    team.result = result;
+    team.lastSim = sim;
+    team.running = false;
+  }
+  setBusy(false);
+  setEvalStatus(`${team?.team || 'Team'} · ${result.completed ? 'success' : 'failed'} · ${result.score} pts`, false);
+  renderLeaderboard();
+  renderTeams();
+  toast(`${team?.team || 'Team'}: ${result.completed ? 'mission complete' : 'mission failed'} — ${result.score}/1000`, result.completed ? 'ok' : 'bad');
+}
+
+async function evaluateHeadless(team) {
+  const stats = buildRocketStats(team.parts, team.engine, state.mission);
+  team.stats = stats;
+  const sim = new FlightSim(state.mission, stats);
+  const ws = createHeadlessWorkspace(team.program);
+  const runner = makeRunner(ws, sim);
+  sim.launch();
+  runner.start();
+  let i = 0;
+  const maxSteps = 16000; // 1600 simulated seconds, aligned with MISSION_TIMEOUT
+  while (!sim.isFinished && i < maxSteps) {
+    sim.step(0.1);
+    runner.tick(0.1);
+    i++;
+    if (i % 400 === 0) await new Promise((r) => setTimeout(r, 0));
+    else await Promise.resolve();
+  }
+  if (!sim.isFinished) sim.fail('Evaluation time limit exceeded (1500 s).');
+  runner.abort();
+  try { ws.dispose(); } catch { /* noop */ }
+  team.lastSim = sim;
+  team.result = {
+    ...computeScore(sim, stats, state.mission),
+    cost: Math.round(stats.totalCost),
+    massT: stats.wetMassT,
+    deltaV: Math.round(stats.totalDeltaV)
+  };
+}
+
+async function evaluateAll() {
+  if (!state.teams.length) return;
+  if (state.evaluating) { toast('Evaluation already running.', 'bad'); return; }
+  if (state.sim?.isFlying) { toast('Wait for the live run to finish.', 'bad'); return; }
+  // Discard any previous animated run so headless scores cannot collide with it.
+  state.sim = null;
+  state.runner = null;
+  state.runTeam = null;
+  state.runStats = null;
+  state.runFinalized = false;
+  state.runAnimated = false;
+  setBusy(true);
+  setEvalStatus('Evaluating field…', true);
+  const teams = [...state.teams];
+  for (const team of teams) {
+    team.running = true;
+    renderTeams();
+    renderLeaderboard();
+    setEvalStatus(`Evaluating ${team.team}…`, true);
+    await nextFrame();
+    await evaluateHeadless(team);
+    team.running = false;
+    renderTeams();
+    renderLeaderboard();
+    await nextFrame();
+  }
+  setBusy(false);
+  setEvalStatus(`Field evaluated · ${teams.length} flights`, false);
+  toast(`Field evaluation complete: ${teams.length} flights scored.`, 'ok');
+  updateArenaHud();
+  // Headless runs do not drive the 3D anchor; return the camera to the pad.
+  arenaView?.snapCamera();
+}
+
+/* ==================================================================== HUD */
+function updateArenaHud() {
+  const team = getSelectedTeam();
+  const sim = state.sim;
+  const showSim = sim && (state.evaluating || state.runFinalized);
+  if (!team) {
+    $('#arenaAlt').textContent = '0 m';
+    $('#arenaVel').textContent = '0 m/s';
+    $('#arenaFuel').textContent = '—';
+    $('#arenaStatus').textContent = 'STANDBY';
+    $('#arenaStatusPill').className = 'pill';
+    $('#arenaClock').textContent = 'T+00:00';
+    return;
+  }
+  const s = showSim ? sim : null;
+  const alt = s ? s.altitude : 0;
+  const vel = s ? s.vel : 0;
+  const fuel = s ? s.fuelPct : (team.stats.propellantMass ? 100 : 0);
+  $('#arenaAlt').textContent = alt >= 1000 ? `${(alt / 1000).toFixed(1)} km` : `${Math.round(alt)} m`;
+  $('#arenaVel').textContent = `${vel >= 0 ? '+' : ''}${Math.round(vel)} m/s`;
+  $('#arenaFuel').textContent = `${fuel.toFixed(fuel < 10 ? 1 : 0)}%`;
+  $('#arenaClock').textContent = `T+${fmtClock(s ? s.t : 0)}`;
+  if (team.running || (sim && sim.isFlying)) {
+    $('#arenaStatus').textContent = 'RUNNING';
+    $('#arenaStatusPill').className = 'pill warn';
+  } else if (team.result) {
+    $('#arenaStatus').textContent = team.result.completed ? 'SUCCESS' : 'FAILED';
+    $('#arenaStatusPill').className = `pill ${team.result.completed ? 'ok' : 'bad'}`;
+  } else {
+    $('#arenaStatus').textContent = 'READY';
+    $('#arenaStatusPill').className = 'pill';
+  }
+}
+
+/* ==================================================================== boot */
+function bindForm() {
+  ['jGravity', 'jPressure', 'jDistance', 'judgeOrbit', 'jTarget', 'jTransfer', 'jBudget', 'jMass', 'jTouchdown']
+    .forEach((id) => {
+      const el = document.getElementById(id);
+      el.addEventListener('input', () => onRoomChanged(true));
+    });
+  $('#judgeName').addEventListener('input', () => onRoomChanged(false));
+  $('#judgeAuthor').addEventListener('input', () => onRoomChanged(false));
+  $('#destinationPresets').addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-dest]');
+    if (btn) applyPreset(btn.dataset.dest);
+  });
+  $('#goalOptions').addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-goal]');
+    if (btn) setGoal(btn.dataset.goal);
+  });
+  $$('[data-jwarp]').forEach((b) => b.addEventListener('click', () => {
+    state.warp = Number(b.dataset.jwarp);
+    $$('[data-jwarp]').forEach((x) => x.classList.toggle('active', x === b));
+  }));
+
+  window.addEventListener('load', refreshIcons);
+  setTimeout(refreshIcons, 400);
+}
+
+function bindMissionActions() {
+  const exportRoom = () => {
+    const room = readRoom();
+    room.createdAt = new Date().toISOString();
+    state.mission = room;
+    downloadJSON('mission_room.json', room);
+    toast('Mission room exported: mission_room.json', 'ok');
+  };
+  $('#exportMissionBtn').addEventListener('click', exportRoom);
+  $('#exportMissionBtn2').addEventListener('click', exportRoom);
+  $('#resetRoomBtn').addEventListener('click', () => {
+    state.mission = defaultMission();
+    fillRoomForm(state.mission);
+    state.destination = state.mission.destination;
+    state.goal = state.mission.constraints.goal;
+    state.evaluating = false;
+    invalidateResults();
+    toast('Mission room reset to defaults.', '');
+  });
+}
+
+function bindTeams() {
+  const input = $('#submissionInput');
+  const dz = $('#judgeDropzone');
+  dz.addEventListener('click', () => { if (!state.evaluating) input.click(); });
+  dz.addEventListener('keydown', (e) => {
+    if ((e.key === 'Enter' || e.key === ' ') && !state.evaluating) { e.preventDefault(); input.click(); }
+  });
+  input.addEventListener('change', async (e) => {
+    const files = [...(e.target.files || [])];
+    if (files.length) await handleSubmissionFiles(files);
+    e.target.value = '';
+  });
+  ['dragenter', 'dragover'].forEach((ev) => dz.addEventListener(ev, (e) => {
+    e.preventDefault(); dz.classList.add('drag');
+  }));
+  ['dragleave', 'drop'].forEach((ev) => dz.addEventListener(ev, (e) => {
+    e.preventDefault(); dz.classList.remove('drag');
+  }));
+  dz.addEventListener('drop', async (e) => {
+    if (state.evaluating) return;
+    const files = [...(e.dataTransfer?.files || [])];
+    if (files.length) await handleSubmissionFiles(files);
+  });
+
+  $('#clearTeamsBtn').addEventListener('click', () => {
+    if (state.evaluating) return;
+    state.teams = [];
+    state.selectedId = null;
+    state.sim = null;
+    state.runner = null;
+    state.runTeam = null;
+    state.runStats = null;
+    state.runFinalized = false;
+    state.runAnimated = false;
+    arenaView.setTeam(null);
+    $('#arenaPlaceholder').classList.remove('is-hidden');
+    $('#arenaTeam').innerHTML = 'No team loaded<small id="arenaMission">Import a submission to begin</small>';
+    $('#runSelectedBtn').disabled = true;
+    $('#previewTeamBtn').disabled = true;
+    renderTeams();
+    renderLeaderboard();
+    updateArenaHud();
+    setEvalStatus('Idle · select a team');
+    refreshIcons();
+  });
+
+  $('#runSelectedBtn').addEventListener('click', startSelectedRun);
+  $('#previewTeamBtn').addEventListener('click', () => {
+    const team = getSelectedTeam();
+    if (!team) return;
+    state.sim = null;
+    state.runner = null;
+    arenaView.setTeam(team);
+    updateArenaHud();
+    setEvalStatus(`${team.team} loaded · ready`);
+  });
+  $('#evalAllBtn').addEventListener('click', evaluateAll);
+}
+
+/* ================================================================== render */
+let last = performance.now();
+async function loop(now) {
+  const dt = Math.min(Math.max((now - last) / 1000, 0), 0.08);
+  last = now;
+  if (state.runAnimated && state.sim?.isFlying) {
+    const simDt = clamp(dt * state.warp, 0, 2.4);
+    const steps = Math.max(1, Math.ceil(simDt / 0.05));
+    const sub = simDt / steps;
+    for (let i = 0; i < steps; i++) {
+      state.sim.step(sub);
+      if (state.sim.isFinished) break;
+    }
+    if (state.runner) state.runner.tick(simDt);
+    await Promise.resolve();
+    await Promise.resolve();
+    if (state.sim.isFinished) finalizeAnimatedRun();
+  }
+  if (arenaView) arenaView.update(state.sim, dt);
+  updateArenaHud();
+  requestAnimationFrame(loop);
+}
+
+function init() {
+  fillRoomForm(state.mission);
+  bindForm();
+  bindMissionActions();
+  arenaView = new ArenaView($('#judgeCanvas'));
+  bindTeams();
+  renderTeams();
+  renderLeaderboard();
+  updateTeamCounts();
+  setEvalStatus('Idle · select a team');
+  refreshIcons();
+  requestAnimationFrame(loop);
+}
+
+init();

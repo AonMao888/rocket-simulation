@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Engineering Studio — Orbital Forge</title>
+  <meta name="description" content="Build a 3D rocket, program its flight computer with Blockly, and fly the mission." />
+  <link rel="stylesheet" href="css/styles.css" />
+
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.161.0/build/three.module.js",
+        "three/addons/": "https://unpkg.com/three@0.161.0/examples/jsm/"
+      }
+    }
+  </script>
+  <script src="https://unpkg.com/blockly@10.4.3/blockly.min.js"></script>
+  <script src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js" defer></script>
+</head>
+<body class="app-page">
+  <header class="topbar">
+    <a class="brand" href="index.html" aria-label="Back to portal">
+      <span class="brand-mark"><i data-lucide="rocket"></i></span>
+      <span class="brand-text">
+        <b>ORBITAL FORGE</b>
+        <span>STUDENT ENGINEERING STUDIO</span>
+      </span>
+    </a>
+    <div class="spacer"></div>
+
+    <div class="mission-chip" id="missionChip">
+      <span class="dot"></span>
+      <span class="label">Mission</span>
+      <span class="value" id="missionName">Loading mission…</span>
+      <span class="goal" id="missionGoal">ORBIT</span>
+    </div>
+
+    <label class="team-field" title="Your submission name">
+      <i data-lucide="users"></i>
+      <input id="teamName" type="text" maxlength="32" placeholder="Team name" value="Team Vulcan" />
+    </label>
+
+    <a class="btn btn-ghost" href="tutorial.html" target="_blank" rel="noopener" title="Open Flight School in a new tab">
+      <i data-lucide="graduation-cap"></i><span class="tut-btn-label">Flight School</span>
+    </a>
+    <button class="btn btn-ghost" id="importMissionBtn" title="Import mission_room.json">
+      <i data-lucide="upload"></i><span>Mission</span>
+    </button>
+    <button class="btn btn-primary" id="exportBtn" title="Download submission JSON">
+      <i data-lucide="download"></i><span>Export</span>
+    </button>
+    <input id="missionFile" type="file" accept="application/json,.json" class="is-hidden" />
+  </header>
+
+  <nav class="mode-tabs" role="tablist" aria-label="Studio modes">
+    <button class="mode-tab active" data-mode="vab" role="tab" aria-selected="true">
+      <span class="step">1</span><i data-lucide="wrench"></i> Vehicle Assembly
+    </button>
+    <button class="mode-tab" data-mode="blocks" role="tab" aria-selected="false">
+      <span class="step">2</span><i data-lucide="workflow"></i> Flight Computer
+    </button>
+    <button class="mode-tab" data-mode="launch" role="tab" aria-selected="false">
+      <span class="step">3</span><i data-lucide="rocket"></i> Launch &amp; Mission
+    </button>
+    <span class="mode-hint">
+      <span class="mode-hint-dot"></span>
+      Simulation link nominal
+    </span>
+  </nav>
+
+  <main>
+    <!-- ============================================================ VAB -->
+    <section class="mode-panel active" id="mode-vab" role="tabpanel">
+      <div class="studio-grid">
+        <aside class="panel parts-panel" id="partsPanel" aria-label="Vehicle parts">
+          <div class="panel-head">
+            <div class="panel-title"><i data-lucide="layers"></i> Vehicle assembly
+              <a class="help-link" href="tutorial.html#vab-guide" target="_blank" rel="noopener" title="Open the VAB guide" aria-label="Open the VAB guide">?</a>
+            </div>
+            <span class="badge" id="partCount">0 parts</span>
+          </div>
+          <div class="parts-scroll">
+            <div class="catalog" id="catalog"></div>
+
+            <div class="section-label">Stack <span class="line"></span><span>drag to reorder · #1 = base</span></div>
+            <div class="stack-list" id="stackList" aria-label="Rocket stack. Drag parts to reorder."></div>
+
+            <div class="section-label">Engine configuration <span class="line"></span></div>
+
+            <div class="config-group">
+              <span class="field-label">Propellant chemistry</span>
+              <div class="segmented" id="fuelSegmented"></div>
+            </div>
+
+            <div class="config-group">
+              <label class="field-label" for="nozzleSelect">Nozzle type</label>
+              <select class="select" id="nozzleSelect"></select>
+            </div>
+
+            <div class="config-group">
+              <div class="slider-row">
+                <span class="field-label" style="margin:0">Engine scale</span>
+                <span class="val" id="scaleVal">100%</span>
+              </div>
+              <input id="scaleRange" type="range" min="50" max="150" step="1" value="100" aria-label="Engine scale" />
+            </div>
+
+            <div class="config-group">
+              <div class="slider-row">
+                <span class="field-label" style="margin:0">Chamber pressure</span>
+                <span class="val" id="pressureVal">7.0 MPa</span>
+              </div>
+              <input id="pressureRange" type="range" min="1" max="25" step="0.5" value="7" aria-label="Chamber pressure" />
+            </div>
+
+            <div class="config-group">
+              <button class="btn btn-ghost btn-sm btn-block" id="resetBtn">
+                <i data-lucide="rotate-ccw"></i><span>Reset to default stack</span>
+              </button>
+            </div>
+
+            <div class="section-label" style="margin-top:20px">Mission constraints <span class="line"></span></div>
+            <div class="stat-row"><span><i data-lucide="wallet"></i> Max budget</span><b id="missionBudget">—</b></div>
+            <div class="stat-row"><span><i data-lucide="scale"></i> Max wet mass</span><b id="missionMass">—</b></div>
+            <div class="stat-row"><span><i data-lucide="globe-2"></i> Target body</span><b id="missionTarget">—</b></div>
+            <div class="stat-row"><span><i data-lucide="orbit"></i> Orbit altitude</span><b id="missionOrbit">—</b></div>
+            <div class="stat-row"><span><i data-lucide="wind"></i> Surface pressure</span><b id="missionPressure">—</b></div>
+          </div>
+        </aside>
+
+        <div class="viewport-wrap" id="vabViewport">
+          <canvas id="vabCanvas" aria-label="3D rocket assembly viewport"></canvas>
+          <div class="vab-drop-overlay" id="vabDropOverlay" aria-hidden="true">
+            <div class="vab-drop-card">
+              <i data-lucide="plus"></i>
+              <b>Drop to install part</b>
+              <span>Release anywhere in the assembly bay</span>
+            </div>
+          </div>
+          <div class="viewport-top">
+            <span class="chip"><i data-lucide="box"></i> Assembly bay · 3D</span>
+            <div class="viewport-tools">
+              <button class="btn btn-ghost drawer-toggle" data-drawer="partsPanel"><i data-lucide="layers"></i> Parts</button>
+              <button class="btn btn-ghost drawer-toggle" data-drawer="statsPanel"><i data-lucide="activity"></i> Stats</button>
+            </div>
+          </div>
+          <div class="viewport-bottom">
+            <div class="viewport-hint">
+              <b>Drag</b> orbit · <b>Scroll</b> zoom · <b>Right-drag</b> pan<br />
+              <span id="vabConfigLabel">HYDROLOX / BELL / 100%</span>
+            </div>
+            <div class="viewport-readout">
+              <div class="vr"><span>Stack height</span><b id="vabHeight">0.0 m</b></div>
+              <div class="vr"><span>Stages</span><b id="vabStages">0</b></div>
+            </div>
+          </div>
+        </div>
+
+        <aside class="panel stats-panel" id="statsPanel" aria-label="Live engineering stats">
+          <div class="panel-head">
+            <div class="panel-title"><span class="live"></span> Live engineering
+              <a class="help-link" href="tutorial.html#vab-stats" target="_blank" rel="noopener" title="Explain the live engineering stats" aria-label="Explain the live engineering stats">?</a>
+            </div>
+            <span class="badge" id="readinessBadge">—</span>
+          </div>
+          <div class="stats-scroll">
+            <div class="stat-hero">
+              <div class="stat-big" id="dvCard">
+                <span>Total Δv</span>
+                <b id="statDv">0.00<small>km/s</small></b>
+              </div>
+              <div class="stat-big" id="twrCard">
+                <span>Liftoff TWR</span>
+                <b id="statTwr">0.00</b>
+              </div>
+            </div>
+
+            <div class="bar-block">
+              <div class="bar-head"><span>Budget used</span><b id="budgetLabel">$0 / $0</b></div>
+              <div class="bar" id="budgetBar"><i></i></div>
+            </div>
+            <div class="bar-block">
+              <div class="bar-head"><span>Wet mass</span><b id="massLabel">0 / 0 t</b></div>
+              <div class="bar" id="massBar"><i></i></div>
+            </div>
+
+            <div class="section-label" style="margin-top:16px">Vehicle readout <span class="line"></span></div>
+            <div class="stat-row"><span><i data-lucide="weight"></i> Wet mass</span><b class="a" id="statMass">0.00 t</b></div>
+            <div class="stat-row"><span><i data-lucide="box"></i> Dry mass</span><b id="statDry">0.00 t</b></div>
+            <div class="stat-row" title="Wet center of mass measured from the base of the stack"><span><i data-lucide="crosshair"></i> Center of mass</span><b id="statCom">0.00 m</b></div>
+            <div class="stat-row"><span><i data-lucide="flame"></i> Thrust (vac)</span><b id="statThrust">0 kN</b></div>
+            <div class="stat-row"><span><i data-lucide="gauge"></i> Isp sea level</span><b id="statIspSl">0 s</b></div>
+            <div class="stat-row"><span><i data-lucide="gauge-circle"></i> Isp vacuum</span><b id="statIspVac">0 s</b></div>
+            <div class="stat-row"><span><i data-lucide="timer"></i> Burn time</span><b id="statBurn">0 s</b></div>
+            <div class="stat-row"><span><i data-lucide="cpu"></i> Engines</span><b id="statEngines">0</b></div>
+            <div class="stat-row"><span><i data-lucide="layers-3"></i> Stages</span><b id="statStages">0</b></div>
+            <div class="stat-row"><span><i data-lucide="badge-dollar-sign"></i> Total cost</span><b class="a" id="statCost">$0</b></div>
+            <div class="stat-row"><span><i data-lucide="target"></i> Required Δv</span><b id="statReqDv">0 km/s</b></div>
+
+            <div id="warningList" class="warning-list"></div>
+            <div id="allClear" class="all-clear is-hidden">
+              <i data-lucide="check-circle-2"></i>
+              <span>Flight ready — all systems within mission constraints</span>
+            </div>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- ========================================================= BLOCKLY -->
+    <section class="mode-panel" id="mode-blocks" role="tabpanel">
+      <div class="blockly-shell">
+        <div class="blockly-bar">
+          <div class="left">
+            <span class="panel-title"><i data-lucide="workflow"></i> Flight computer
+              <a class="help-link" href="tutorial.html#blockly-guide" target="_blank" rel="noopener" title="Open the Blockly guide" aria-label="Open the Blockly guide">?</a>
+            </span>
+            <span class="tip">Program throttle, pitch, staging and gear. Sensor waits run against the live simulation clock.</span>
+          </div>
+          <div class="right">
+            <button class="btn btn-ghost btn-sm" id="starterBtn" title="Replace workspace with the demo ascent program">
+              <i data-lucide="sparkles"></i><span>Starter program</span>
+            </button>
+            <button class="btn btn-primary btn-sm" id="runProgramBtn">
+              <i data-lucide="play"></i><span>Run flight</span>
+            </button>
+          </div>
+        </div>
+        <div id="blocklyDiv"></div>
+      </div>
+    </section>
+
+    <!-- ========================================================== LAUNCH -->
+    <section class="mode-panel" id="mode-launch" role="tabpanel">
+      <div class="launch-shell" id="launchShell">
+        <canvas id="flightCanvas" aria-label="3D mission flight view"></canvas>
+
+        <div class="hud-layer">
+          <div class="hud-top">
+            <div class="hud-status">
+              <span class="pill" id="flightStatusPill"><span class="dot"></span><b id="flightStatus">PAD</b></span>
+              <span class="pill">Phase <b id="flightPhase">PRELAUNCH</b></span>
+              <span class="pill">Program <b id="flightProgramState">IDLE</b></span>
+              <a class="help-link" href="tutorial.html#launch-guide" target="_blank" rel="noopener" title="Flight HUD, time warp and camera guide" aria-label="Open the flight HUD and camera guide">?</a>
+            </div>
+            <div class="hud-right">
+              <div class="hud-controls">
+                <button class="btn btn-primary" id="launchBtn"><i data-lucide="rocket"></i><span>Launch</span></button>
+                <button class="btn btn-danger" id="abortBtn" disabled><i data-lucide="square"></i><span>Abort</span></button>
+                <button class="btn btn-ghost" id="resetFlightBtn" title="Reset flight"><i data-lucide="rotate-ccw"></i></button>
+              </div>
+              <div class="hud-progress">
+                <div class="row"><span>Mission progress</span><b id="progressLabel">0%</b></div>
+                <div class="bar"><i id="progressBar"></i></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="hud-middle">
+            <div class="hud-log" id="flightLog" aria-live="polite"></div>
+            <div class="hud-cam">
+              <button data-cam="follow" class="active" title="Follow rocket — automatic target tracking">Follow</button>
+              <button data-cam="overview" title="Planet / orbit overview">Orbit</button>
+              <button data-cam="pad" title="Launchpad view">Pad</button>
+              <span class="cam-hint">Drag orbit · Scroll zoom · Right-drag pan</span>
+            </div>
+          </div>
+
+          <div class="hud-bottom">
+            <div class="telemetry">
+              <div class="tm"><span>Altitude</span><b id="tmAlt">0<small>m</small></b></div>
+              <div class="tm"><span>Vertical speed</span><b id="tmVel">0<small>m/s</small></b></div>
+              <div class="tm"><span>Fuel remaining</span><b id="tmFuel">0<small>%</small></b></div>
+              <div class="tm"><span>Throttle</span><b id="tmThrottle">0<small>%</small></b></div>
+              <div class="tm"><span>Local gravity</span><b id="tmTwr">0<small>m/s²</small></b></div>
+              <div class="tm"><span>Distance to target</span><b id="tmDist">0<small>km</small></b></div>
+            </div>
+            <div class="hud-warp">
+              <span>Time warp</span>
+              <button class="warp-btn active" data-warp="1">1×</button>
+              <button class="warp-btn" data-warp="5">5×</button>
+              <button class="warp-btn" data-warp="20">20×</button>
+              <button class="warp-btn" data-warp="100">100×</button>
+              <span style="margin-left:auto;color:var(--muted)" id="missionClock">T+00:00</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="overlay is-hidden" id="resultOverlay">
+          <div class="result-card">
+            <div class="icon" id="resultIcon"><i data-lucide="check"></i></div>
+            <h2 id="resultTitle">Mission complete</h2>
+            <div class="sub" id="resultSub">Objective achieved</div>
+            <div class="result-grid">
+              <div><span>Score</span><b id="resultScore">0</b></div>
+              <div><span>Fuel left</span><b id="resultFuel">0%</b></div>
+              <div><span>Flight time</span><b id="resultTime">0s</b></div>
+            </div>
+            <p class="muted" id="resultOutcome" style="font-size:12.5px;line-height:1.6"></p>
+            <div class="result-actions" style="margin-top:18px">
+              <button class="btn btn-primary btn-sm" id="resultRetry"><i data-lucide="rotate-ccw"></i> Fly again</button>
+              <button class="btn btn-ghost btn-sm" id="resultExport"><i data-lucide="download"></i> Export</button>
+              <button class="btn btn-ghost btn-sm" id="resultClose"><i data-lucide="x"></i> Telemetry</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div class="drawer-backdrop" id="drawerBackdrop"></div>
+  <div class="toast" id="toast" role="status"></div>
+
+  <script type="module" src="js/studentApp.js"></script>
+</body>
+</html>

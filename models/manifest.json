@@ -1,0 +1,4 @@
+{
+  "comment": "List optional GLB base filenames here (without the .glb extension), e.g. [\"earth\", \"moon\"]. Delete this file to fall back to directory auto-discovery on servers that expose a listing.",
+  "models": []
+}

@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Judge Mission Console — Orbital Forge</title>
+  <meta name="description" content="Create planetary mission rooms, import student rocket submissions, run automated evaluations and rank teams." />
+  <link rel="stylesheet" href="css/styles.css" />
+
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.161.0/build/three.module.js",
+        "three/addons/": "https://unpkg.com/three@0.161.0/examples/jsm/"
+      }
+    }
+  </script>
+  <script src="https://unpkg.com/blockly@10.4.3/blockly.min.js"></script>
+  <script src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js" defer></script>
+</head>
+<body class="app-page">
+  <header class="topbar">
+    <a class="brand" href="index.html" aria-label="Back to portal">
+      <span class="brand-mark"><i data-lucide="rocket"></i></span>
+      <span class="brand-text">
+        <b>ORBITAL FORGE</b>
+        <span>JUDGE MISSION CONTROL</span>
+      </span>
+    </a>
+    <div class="spacer"></div>
+    <span class="mission-chip">
+      <span class="dot"></span>
+      <span class="label">Clearance</span>
+      <span class="value" style="color:var(--amber)">Judge · Level 04</span>
+    </span>
+    <a class="btn btn-ghost" href="tutorial.html" target="_blank" rel="noopener" title="Open Flight School in a new tab">
+      <i data-lucide="graduation-cap"></i><span class="tut-btn-label">Flight School</span>
+    </a>
+    <a class="btn btn-ghost" href="student.html">
+      <i data-lucide="wrench"></i><span>Student view</span>
+    </a>
+    <button class="btn btn-primary" id="exportMissionBtn">
+      <i data-lucide="download"></i><span>Export mission</span>
+    </button>
+  </header>
+
+  <main class="judge-layout">
+    <div class="judge-head">
+      <div>
+        <div class="eyebrow">Mission control · Evaluation arena</div>
+        <h1>Planetary <span>Mission Rooms</span></h1>
+        <p>Author the physics envelope, import the field's submissions, then run every flight computer through an automated, time-warped simulation.</p>
+      </div>
+      <div class="judge-head-badges">
+        <a class="help-link" href="tutorial.html#judge-guide" target="_blank" rel="noopener" title="Judge console guide" aria-label="Open the judge console guide">?</a>
+        <span class="badge" id="roomBadge"><i data-lucide="radio"></i> Room draft</span>
+        <span class="badge"><i data-lucide="users"></i> <span id="judgeTeamCount">0 teams</span></span>
+      </div>
+    </div>
+
+    <div class="judge-grid">
+      <!-- ============================================================ LEFT -->
+      <div class="judge-col">
+        <section class="panel">
+          <div class="panel-head">
+            <div class="panel-title"><i data-lucide="map"></i> Mission room builder</div>
+            <button class="icon-btn" id="resetRoomBtn" title="Reset room"><i data-lucide="rotate-ccw"></i></button>
+          </div>
+          <div class="panel-body">
+            <div class="form-grid">
+              <div class="full">
+                <label class="field-label" for="judgeName">Mission room name</label>
+                <input class="input" id="judgeName" type="text" maxlength="60" value="Artemis Cargo Insertion" />
+              </div>
+              <div>
+                <label class="field-label" for="judgeAuthor">Room author</label>
+                <input class="input" id="judgeAuthor" type="text" maxlength="40" value="Mission Control" />
+              </div>
+              <div>
+                <label class="field-label" for="judgeOrbit">Target orbit altitude (km)</label>
+                <input class="input" id="judgeOrbit" type="number" min="10" max="5000" step="10" value="100" />
+              </div>
+            </div>
+
+            <div class="section-label" style="margin-top:14px">Destination planet <span class="line"></span></div>
+            <div class="preset-grid" id="destinationPresets">
+              <button class="preset active" data-dest="moon">Moon</button>
+              <button class="preset" data-dest="mars">Mars</button>
+              <button class="preset" data-dest="saturn">Saturn</button>
+              <button class="preset" data-dest="custom">Custom</button>
+            </div>
+
+            <div class="form-grid" style="margin-top:10px">
+              <div>
+                <label class="field-label" for="jGravity">Gravity (m/s²)</label>
+                <input class="input" id="jGravity" type="number" min="0.05" max="100" step="0.01" value="1.62" />
+              </div>
+              <div>
+                <label class="field-label" for="jPressure">Pressure (kPa)</label>
+                <input class="input" id="jPressure" type="number" min="0" max="5000" step="0.01" value="0" />
+              </div>
+              <div>
+                <label class="field-label" for="jDistance">Distance (km)</label>
+                <input class="input" id="jDistance" type="number" min="500" max="2400000000" step="100" value="384400" />
+              </div>
+              <div>
+                <label class="field-label" for="jTarget">Body radius / zone (km)</label>
+                <input class="input" id="jTarget" type="number" min="50" max="200000" step="1" value="1737" />
+              </div>
+              <div class="full">
+                <label class="field-label" for="jTransfer">Transfer injection Δv (m/s)</label>
+                <input class="input" id="jTransfer" type="number" min="100" max="8000" step="50" value="1200" />
+                <div class="form-hint">Propellant reserved automatically for the coast to the target.</div>
+              </div>
+            </div>
+
+            <div class="section-label" style="margin-top:16px">Mission goal <span class="line"></span></div>
+            <div class="goal-row" id="goalOptions">
+              <button class="goal-opt active" data-goal="orbit"><span>Orbit insertion</span><span class="check"></span></button>
+              <button class="goal-opt" data-goal="landing"><span>Safe landing &lt; 5 m/s</span><span class="check"></span></button>
+              <button class="goal-opt" data-goal="roundtrip"><span>Round-trip return to Earth</span><span class="check"></span></button>
+            </div>
+
+            <div class="section-label" style="margin-top:16px">Competition constraints <span class="line"></span></div>
+            <div class="form-grid">
+              <div>
+                <label class="field-label" for="jBudget">Max budget ($)</label>
+                <input class="input" id="jBudget" type="number" min="1000" max="1000000000" step="1000" value="2500000" />
+              </div>
+              <div>
+                <label class="field-label" for="jMass">Max wet mass (t)</label>
+                <input class="input" id="jMass" type="number" min="0.5" max="100000" step="0.5" value="60" />
+              </div>
+              <div class="full">
+                <label class="field-label" for="jTouchdown">Max safe touchdown (m/s)</label>
+                <input class="input" id="jTouchdown" type="number" min="0.2" max="50" step="0.1" value="5" />
+              </div>
+            </div>
+
+            <div class="judge-export-row">
+              <button class="btn btn-primary" id="exportMissionBtn2">
+                <i data-lucide="file-down"></i><span>Export mission_room.json</span>
+              </button>
+            </div>
+            <div class="form-hint" id="roomHint" style="margin-top:8px">All teams will be evaluated against this room envelope.</div>
+          </div>
+        </section>
+
+        <section class="panel">
+          <div class="panel-head">
+            <div class="panel-title"><i data-lucide="folder-open"></i> Team submissions</div>
+            <span class="badge" id="teamCountBadge">0 imported</span>
+          </div>
+          <div class="panel-body">
+            <div class="dropzone" id="judgeDropzone" role="button" tabindex="0">
+              <i data-lucide="upload-cloud"></i>
+              <b>Drop submission JSON files</b>
+              <span>or click to choose multiple [TeamName]_submission.json</span>
+            </div>
+            <input id="submissionInput" type="file" accept=".json,application/json" multiple class="is-hidden" />
+
+            <div class="team-count" style="margin-top:12px">
+              <span>Field roster</span><b id="rosterCount">0 teams</b>
+            </div>
+            <div class="team-list" id="teamList">
+              <div class="empty-note">No submissions imported yet</div>
+            </div>
+
+            <div class="judge-eval-row">
+              <button class="btn btn-primary btn-sm" id="evalAllBtn" disabled>
+                <i data-lucide="play-circle"></i><span>Evaluate all</span>
+              </button>
+              <button class="btn btn-ghost btn-sm" id="clearTeamsBtn" disabled>
+                <i data-lucide="trash-2"></i><span>Clear</span>
+              </button>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <!-- =========================================================== RIGHT -->
+      <div class="judge-col">
+        <section class="panel">
+          <div class="panel-head">
+            <div class="panel-title"><i data-lucide="monitor-play"></i> Evaluation arena</div>
+            <div class="eval-status">
+              <span class="dot" id="evalDot"></span>
+              <span id="evalStatus">Idle · select a team</span>
+            </div>
+          </div>
+          <div class="panel-body">
+            <div class="arena-view" id="arenaView">
+              <canvas id="judgeCanvas" aria-label="3D evaluation viewport"></canvas>
+              <div class="arena-overlay">
+                <div class="row">
+                  <div class="arena-name" id="arenaTeam">
+                    No team loaded
+                    <small id="arenaMission">Import a submission to begin</small>
+                  </div>
+                  <div class="arena-stats">
+                    <div><span>Altitude</span><b id="arenaAlt">0 m</b></div>
+                    <div><span>Velocity</span><b id="arenaVel">0 m/s</b></div>
+                    <div><span>Fuel</span><b id="arenaFuel">—</b></div>
+                  </div>
+                </div>
+                <div class="row" style="align-items:flex-end">
+                  <span class="pill" id="arenaStatusPill"><span class="dot"></span><b id="arenaStatus">STANDBY</b></span>
+                  <span class="arena-clock" id="arenaClock">T+00:00</span>
+                </div>
+              </div>
+              <div class="arena-placeholder" id="arenaPlaceholder">
+                <div>
+                  <i data-lucide="orbit"></i>
+                  <p>Select an imported team to load its vehicle and flight program</p>
+                </div>
+              </div>
+            </div>
+
+            <div class="judge-warp-row">
+              <span class="judge-warp-label">Warp</span>
+              <button class="warp-btn" data-jwarp="1">1×</button>
+              <button class="warp-btn" data-jwarp="5">5×</button>
+              <button class="warp-btn active" data-jwarp="20">20×</button>
+              <button class="warp-btn" data-jwarp="100">100×</button>
+              <div class="judge-run-actions">
+                <button class="btn btn-ghost btn-sm" id="previewTeamBtn" disabled>
+                  <i data-lucide="eye"></i><span>Load design</span>
+                </button>
+                <button class="btn btn-primary btn-sm" id="runSelectedBtn" disabled>
+                  <i data-lucide="play"></i><span>Run selected</span>
+                </button>
+              </div>
+            </div>
+            <div class="form-hint" style="margin-top:8px">
+              Automated flights use the room's physics. Time warp accelerates the live 3D run; “Evaluate all” scores the field headlessly.
+            </div>
+          </div>
+        </section>
+
+        <section class="panel">
+          <div class="panel-head">
+            <div class="panel-title"><i data-lucide="trophy"></i> Live leaderboard</div>
+            <span class="badge" id="leaderboardStatus">Awaiting runs</span>
+          </div>
+          <div class="panel-body" style="padding:0">
+            <div class="leaderboard-wrap">
+              <table class="leaderboard">
+                <thead>
+                  <tr>
+                    <th>#</th>
+                    <th>Team</th>
+                    <th class="col-status">Status</th>
+                    <th>Score</th>
+                    <th>Fuel</th>
+                    <th class="col-time">Time</th>
+                    <th class="col-touch">Touchdown</th>
+                    <th class="col-cost">Cost</th>
+                  </tr>
+                </thead>
+                <tbody id="leaderboardBody">
+                  <tr>
+                    <td colspan="8" style="text-align:center;padding:26px;color:var(--faint);font-family:var(--font-mono);font-size:10px;letter-spacing:0.1em;">
+                      NO FLIGHTS EVALUATED
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <section class="panel">
+          <div class="panel-head">
+            <div class="panel-title"><i data-lucide="info"></i> Scoring model</div>
+            <span class="badge">1000 pts</span>
+          </div>
+          <div class="panel-body">
+            <div class="form-grid" style="gap:12px">
+              <div class="stat-row"><span>Mission completion</span><b class="a">up to 500</b></div>
+              <div class="stat-row"><span>Remaining fuel</span><b class="a">up to 220</b></div>
+              <div class="stat-row"><span>Budget efficiency</span><b class="a">up to 80</b></div>
+              <div class="stat-row"><span>Mass efficiency</span><b class="a">up to 50</b></div>
+              <div class="stat-row"><span>Soft touchdown</span><b class="a">up to 120</b></div>
+              <div class="stat-row"><span>Flight time</span><b class="a">up to 30</b></div>
+            </div>
+            <p class="form-hint" style="margin-top:8px">Ties break on completion, then fuel, then shorter flight time, then lower touchdown speed.</p>
+          </div>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <div class="toast" id="toast" role="status"></div>
+  <script type="module" src="js/judgeApp.js"></script>
+</body>
+</html>
