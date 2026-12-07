@@ -244,7 +244,7 @@ export function createWorkspace(container, { loadStarter = true } = {}) {
     move: { scrollbars: true, drag: true, wheel: true },
     trashcan: true,
     sounds: false,
-    media: 'https://unpkg.com/blockly@10.4.3/media/'
+    media: './library/blockly/media/'
   };
   let ws;
   try {

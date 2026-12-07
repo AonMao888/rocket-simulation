@@ -40,6 +40,74 @@ const state = {
 let arenaView = null;
 let idCounter = 0;
 
+/* ------------------------------------------------------------- draft save */
+const DRAFT_KEY = 'of.draft.judge';
+const DRAFT_VERSION = 1;
+let draftTimer = null;
+let judgeDraftRestored = false;
+
+function collectJudgeDraft() {
+  return {
+    v: DRAFT_VERSION,
+    savedAt: Date.now(),
+    mission: state.mission,
+    teams: state.teams.map((t) => ({
+      team: t.team, fileName: t.fileName, missionId: t.missionId, missionName: t.missionName,
+      sourceMission: t.sourceMission, parts: t.parts, engine: t.engine,
+      program: t.program, result: t.result
+    }))
+  };
+}
+
+function saveJudgeDraft() {
+  try { localStorage.setItem(DRAFT_KEY, JSON.stringify(collectJudgeDraft())); } catch { /* storage full or blocked */ }
+}
+
+function scheduleJudgeDraftSave() {
+  clearTimeout(draftTimer);
+  draftTimer = setTimeout(saveJudgeDraft, 1200);
+}
+
+function loadJudgeDraft() {
+  try {
+    const raw = localStorage.getItem(DRAFT_KEY);
+    if (!raw) return null;
+    const draft = JSON.parse(raw);
+    return draft && draft.v === DRAFT_VERSION ? draft : null;
+  } catch { return null; }
+}
+
+function clearJudgeDraft() {
+  try { localStorage.removeItem(DRAFT_KEY); } catch { /* ignore */ }
+}
+
+function restoreJudgeDraft() {
+  const draft = loadJudgeDraft();
+  if (!draft) return;
+  if (draft.mission) state.mission = normalizeMission(draft.mission);
+  for (const saved of draft.teams || []) {
+    const parts = (saved.parts || []).filter((p) => p && PART_DEFS[p.type]);
+    if (!parts.length) continue;
+    const engine = { ...DEFAULT_ENGINE, ...(saved.engine || {}) };
+    state.teams.push({
+      id: `team-${++idCounter}-${Date.now().toString(36)}`,
+      team: saved.team || 'Team',
+      fileName: saved.fileName || '',
+      missionId: saved.missionId || '',
+      missionName: saved.missionName || 'Submission',
+      sourceMission: saved.sourceMission || null,
+      parts,
+      engine,
+      program: saved.program || starterProgram(),
+      stats: buildRocketStats(parts, engine, state.mission),
+      result: saved.result || null,
+      lastSim: null,
+      running: false
+    });
+  }
+  judgeDraftRestored = true;
+}
+
 /* ---------------------------------------------------------------- helpers */
 const escapeHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmtClock = (sec) => {
@@ -539,6 +607,7 @@ function onRoomChanged(invalidate = true) {
   updateRoomBadge();
   arenaView?.setDestination(state.mission.destination);
   if (invalidate) invalidateResults();
+  scheduleJudgeDraftSave();
 }
 
 function invalidateResults() {
@@ -625,6 +694,7 @@ async function handleSubmissionFiles(files) {
     renderLeaderboard();
     updateTeamCounts();
     if (!state.selectedId) selectTeam(state.teams[0].id);
+    scheduleJudgeDraftSave();
     toast(`${added} submission${added === 1 ? '' : 's'} imported.`, 'ok');
   }
 }
@@ -829,6 +899,7 @@ function finalizeAnimatedRun() {
   setEvalStatus(`${team?.team || 'Team'} · ${result.completed ? 'success' : 'failed'} · ${result.score} pts`, false);
   renderLeaderboard();
   renderTeams();
+  scheduleJudgeDraftSave();
   toast(`${team?.team || 'Team'}: ${result.completed ? 'mission complete' : 'mission failed'} — ${result.score}/1000`, result.completed ? 'ok' : 'bad');
 }
 
@@ -893,6 +964,7 @@ async function evaluateAll() {
   setEvalStatus(`Field evaluated · ${teams.length} flights`, false);
   toast(`Field evaluation complete: ${teams.length} flights scored.`, 'ok');
   updateArenaHud();
+  scheduleJudgeDraftSave();
   // Headless runs do not drive the 3D anchor; return the camera to the pad.
   arenaView?.snapCamera();
 }
@@ -991,11 +1063,17 @@ function bindForm() {
   }
   $('#judgeFailureClose')?.addEventListener('click', () => $('#judgeFailureBanner').classList.add('is-hidden'));
 
+  window.addEventListener('beforeunload', saveJudgeDraft);
   window.addEventListener('load', refreshIcons);
   setTimeout(refreshIcons, 400);
 }
 
 function bindMissionActions() {
+  $('#clearJudgeDraftBtn')?.addEventListener('click', () => {
+    if (!window.confirm('Clear the saved judge draft (room + submissions + scores)?')) return;
+    clearJudgeDraft();
+    location.reload();
+  });
   const exportRoom = () => {
     const room = readRoom();
     room.createdAt = new Date().toISOString();
@@ -1061,6 +1139,7 @@ function bindTeams() {
     renderLeaderboard();
     updateArenaHud();
     setEvalStatus('Idle · select a team');
+    scheduleJudgeDraftSave();
     refreshIcons();
   });
 
@@ -1101,6 +1180,7 @@ async function loop(now) {
 }
 
 function init() {
+  restoreJudgeDraft();
   fillRoomForm(state.mission);
   bindForm();
   bindMissionActions();
@@ -1110,8 +1190,10 @@ function init() {
   renderTeams();
   renderLeaderboard();
   updateTeamCounts();
+  if (state.teams.length) selectTeam(state.teams[0].id);
   setEvalStatus('Idle · select a team');
   refreshIcons();
+  if (judgeDraftRestored) setTimeout(() => toast('Draft restored automatically', ''), 500);
   requestAnimationFrame(loop);
 }
 

@@ -10,13 +10,15 @@
   <script type="importmap">
     {
       "imports": {
-        "three": "https://unpkg.com/three@0.161.0/build/three.module.js",
-        "three/addons/": "https://unpkg.com/three@0.161.0/examples/jsm/"
+        "three": "./library/three/three.module.js",
+        "three/addons/controls/OrbitControls.js": "./library/three/OrbitControls.js",
+        "three/addons/loaders/GLTFLoader.js": "./library/three/GLTFLoader.js",
+        "three/addons/utils/BufferGeometryUtils.js": "./library/three/BufferGeometryUtils.js"
       }
     }
   </script>
-  <script src="https://unpkg.com/blockly@10.4.3/blockly.min.js"></script>
-  <script src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js" defer></script>
+  <script src="./library/blockly/blockly.min.js"></script>
+  <script src="./library/lucide/lucide.min.js" defer></script>
 </head>
 <body class="app-page">
   <header class="topbar">
@@ -36,10 +38,11 @@
       <span class="goal" id="missionGoal">ORBIT</span>
     </div>
 
-    <label class="team-field" title="Your submission name">
+    <label class="team-caption" for="teamName">Team Name</label>
+    <span class="team-field" title="Your submission name">
       <i data-lucide="users"></i>
       <input id="teamName" type="text" maxlength="32" placeholder="Team name" value="Team Vulcan" />
-    </label>
+    </span>
 
     <a class="btn btn-ghost" href="tutorial.html" target="_blank" rel="noopener" title="Open Flight School in a new tab">
       <i data-lucide="graduation-cap"></i><span class="tut-btn-label">Flight School</span>
@@ -62,6 +65,9 @@
     </button>
     <button class="mode-tab" data-mode="launch" role="tab" aria-selected="false">
       <span class="step">3</span><i data-lucide="rocket"></i> Launch &amp; Mission
+    </button>
+    <button class="mode-tab is-hidden" data-mode="mission" id="missionTab" role="tab" aria-selected="false">
+      <span class="step">4</span><i data-lucide="clipboard-list"></i> Mission Brief
     </button>
     <span class="mode-hint">
       <span class="mode-hint-dot"></span>
@@ -117,6 +123,9 @@
             <div class="config-group">
               <button class="btn btn-ghost btn-sm btn-block" id="resetBtn">
                 <i data-lucide="rotate-ccw"></i><span>Reset to default stack</span>
+              </button>
+              <button class="btn btn-ghost btn-sm btn-block" id="clearDraftBtn" style="margin-top:6px">
+                <i data-lucide="trash-2"></i><span>Reset / Clear draft</span>
               </button>
             </div>
 
@@ -323,9 +332,46 @@
         </div>
       </div>
     </section>
+
+    <!-- ======================================================== MISSION -->
+    <section class="mode-panel" id="mode-mission" role="tabpanel">
+      <div class="mission-brief">
+        <div class="mission-brief-head">
+          <div>
+            <div class="eyebrow">Mission brief · Objectives</div>
+            <h1 id="briefName">Mission</h1>
+            <p id="briefSub">Import a mission room to load the official brief.</p>
+          </div>
+          <div class="brief-badges" id="briefBadges"></div>
+        </div>
+        <div class="brief-grid" id="briefGrid"></div>
+        <div class="brief-hints">
+          <h3><i data-lucide="lightbulb"></i> Engineering hints</h3>
+          <ul id="briefHints"></ul>
+        </div>
+      </div>
+    </section>
   </main>
 
   <div class="drawer-backdrop" id="drawerBackdrop"></div>
+
+  <!-- Team-name validation before export -->
+  <div class="modal-backdrop is-hidden" id="teamModal">
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="teamModalTitle">
+      <div class="modal-head">
+        <i data-lucide="badge-alert"></i>
+        <h3 id="teamModalTitle">Team name required</h3>
+      </div>
+      <p>Please enter your official Team Name before exporting your competition file!</p>
+      <p class="modal-sub">တရားဝင် အဖွဲ့အမည် ထည့်ပြီးမှ ပြိုင်ပွဲဖိုင် ထုတ်ယူပါ။</p>
+      <input class="input" id="teamModalInput" type="text" maxlength="32" placeholder="e.g. Team Horizon" />
+      <div class="modal-actions">
+        <button class="btn btn-primary" id="teamModalSave"><i data-lucide="check"></i> Save &amp; Export</button>
+        <button class="btn btn-ghost" id="teamModalCancel">Cancel</button>
+      </div>
+    </div>
+  </div>
+
   <div class="toast" id="toast" role="status"></div>
 
   <script type="module" src="js/studentApp.js"></script>

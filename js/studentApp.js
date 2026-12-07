@@ -92,6 +92,59 @@ function downloadJSON(filename, data) {
   setTimeout(() => URL.revokeObjectURL(url), 1500);
 }
 
+/* ------------------------------------------------------------- draft save */
+const DRAFT_KEY = `of.draft.${window.location.pathname.toLowerCase().includes('train') ? 'train' : 'student'}`;
+const DRAFT_VERSION = 1;
+let draftTimer = null;
+let pendingProgram = null;
+let draftRestored = false;
+
+function collectDraft() {
+  const ws = state.ws || state.headlessWs;
+  return {
+    v: DRAFT_VERSION,
+    savedAt: Date.now(),
+    team: $('#teamName')?.value ?? state.team,
+    parts: state.parts,
+    engine: state.engine,
+    mission: state.mission,
+    program: ws ? serializeWorkspace(ws) : null
+  };
+}
+
+function saveDraft() {
+  try { localStorage.setItem(DRAFT_KEY, JSON.stringify(collectDraft())); } catch { /* storage full or blocked */ }
+}
+
+function scheduleDraftSave() {
+  clearTimeout(draftTimer);
+  draftTimer = setTimeout(saveDraft, 1200);
+}
+
+function loadDraft() {
+  try {
+    const raw = localStorage.getItem(DRAFT_KEY);
+    if (!raw) return null;
+    const draft = JSON.parse(raw);
+    return draft && draft.v === DRAFT_VERSION ? draft : null;
+  } catch { return null; }
+}
+
+function clearDraft() {
+  try { localStorage.removeItem(DRAFT_KEY); } catch { /* ignore */ }
+}
+
+function restoreDraft() {
+  const draft = loadDraft();
+  if (!draft) return;
+  if (draft.team) state.team = draft.team;
+  if (Array.isArray(draft.parts) && draft.parts.length) state.parts = draft.parts;
+  if (draft.engine) state.engine = { ...DEFAULT_ENGINE, ...draft.engine };
+  if (draft.mission) state.mission = normalizeMission(draft.mission);
+  pendingProgram = draft.program || null;
+  draftRestored = true;
+}
+
 /* ================================================================ VAB view */
 class VabView {
   constructor(canvas) {
@@ -231,6 +284,23 @@ class VabView {
       this.controls.update();
       this.framedHeight = height;
     }
+  }
+
+  /** Small holographic target planet beside the assembly bay. */
+  setTargetPlanet(kind) {
+    if (this.targetPlanet) { disposeObject(this.targetPlanet); this.targetPlanet = null; }
+    if (!kind) return;
+    const g = new THREE.Group();
+    g.add(createCelestialBody(kind, { radius: 3.2, external: false, clouds: false }));
+    const ringMat = new THREE.MeshBasicMaterial({ color: PALETTE.accent, transparent: true, opacity: 0.5 });
+    for (const r of [4.6, 5.6]) {
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(r, 0.025, 6, 100), ringMat);
+      ring.rotation.x = Math.PI / 2.3;
+      g.add(ring);
+    }
+    g.position.set(-10.5, 10, -7);
+    this.scene.add(g);
+    this.targetPlanet = g;
   }
 
   start() {
@@ -1149,6 +1219,7 @@ function onChangeDesign(opts = {}) {
   if (opts.immediate) rebuild();
   else rebuildTimer = setTimeout(rebuild, 70);
   renderStack();
+  scheduleDraftSave();
 }
 
 /* ================================================================ mission UI */
@@ -1171,6 +1242,62 @@ function renderMissionUi() {
         : m.milestones.stageSeparationKm > 0 ? `Stage ≥ ${m.milestones.stageSeparationKm} km` : 'Standard';
   }
   updateStatsUi();
+  renderMissionBrief();
+}
+
+/** Reveal and briefly highlight the Mission Brief tab after an import. */
+function revealMissionTab() {
+  const tab = $('#missionTab');
+  if (!tab) return;
+  tab.classList.remove('is-hidden');
+  tab.classList.add('attention');
+  setTimeout(() => tab.classList.remove('attention'), 2600);
+}
+
+/** Full mission brief: every parsed parameter plus actionable hints. */
+function renderMissionBrief() {
+  const nameEl = $('#briefName');
+  if (!nameEl) return;
+  const m = state.mission;
+  const type = MISSION_TYPES[m.missionType] || MISSION_TYPES.orbit;
+  const ms = m.milestones;
+  nameEl.textContent = m.name;
+  $('#briefSub').textContent = `${type.label} · ${DESTINATIONS[m.destination]?.label || 'Custom planet'} · ${m.author || 'Mission Control'}`;
+
+  const rows = [
+    ['Target planet', DESTINATIONS[m.destination]?.label || 'Custom'],
+    ['Gravity', `${m.gravity.toFixed(2)} m/s²`],
+    ['Atmospheric pressure', `${m.pressure} kPa`],
+    ['Distance', `${fmtNum(m.distanceKm)} km`],
+    ['Target orbit', `${m.orbitAltitudeKm} km`],
+    ['Transfer Δv', `${m.transferDeltaV} m/s`],
+    ['Budget / Mass limit', `${fmtMoney(m.constraints.maxBudget)} · ${m.constraints.maxMass} t`],
+    ['Touchdown limit', `${m.constraints.maxTouchdownSpeed} m/s`],
+    ['Stage separation', ms.stageSeparationKm > 0 ? `≥ ${ms.stageSeparationKm} km` : 'Not required'],
+    ['Satellite zone', `${ms.satelliteMinKm}–${ms.satelliteMaxKm} km`],
+    ['Return to Earth', m.returnToEarth ? `Yes · corridor ${ms.returnCorridorKm} km` : 'No']
+  ];
+  $('#briefGrid').innerHTML = rows.map(([k, v]) =>
+    `<div class="brief-row"><span>${escapeHtml(k)}</span><b>${escapeHtml(v)}</b></div>`).join('');
+
+  $('#briefBadges').innerHTML = `
+    <span class="badge">${escapeHtml(type.short)}</span>
+    <span class="badge">${escapeHtml(DESTINATIONS[m.destination]?.label || 'Custom')}</span>
+    ${m.returnToEarth ? '<span class="badge">Return</span>' : ''}`;
+
+  const hints = [];
+  if (m.pressure < 1) hints.push('Near-vacuum target: a Hydrolox upper stage gets the most Δv, and landing legs are the only way to touch down above 2.5 m/s.');
+  else if (m.pressure > 50) hints.push(`Thick atmosphere (${m.pressure} kPa): Aerospike nozzles lose less efficiency, and drag helps you slow down.`);
+  if (m.gravity < 3) hints.push(`Low gravity (${m.gravity} m/s²): the descent engine is likely overpowered — use small throttle values.`);
+  else if (m.gravity > 8) hints.push(`High gravity (${m.gravity} m/s²): reserve extra descent Δv and keep the lander light.`);
+  if (m.missionType === 'satellite') hints.push(`Install a Satellite Payload and deploy it between ${ms.satelliteMinKm} and ${ms.satelliteMaxKm} km.`);
+  if (m.missionType === 'return') hints.push('Install a Heat Shield under the pod and a Parachute, then deploy them before Earth touchdown.');
+  if (ms.stageSeparationKm > 0) hints.push(`Separate the booster above ${ms.stageSeparationKm} km to earn the staging milestone.`);
+  if (m.constraints.maxBudget < 1000000) hints.push('Tight budget: prefer fewer, lighter tanks over extra engines.');
+  if (m.constraints.maxMass < 30) hints.push('Light vehicle limit: every tank is 9 t of propellant plus dry mass — watch the wet-mass bar.');
+  if (state.stats?.requiredDeltaV) hints.push(`The live stats panel targets ~${(state.stats.requiredDeltaV / 1000).toFixed(1)} km/s of required Δv.`);
+  $('#briefHints').innerHTML = hints.map((h) => `<li>${escapeHtml(h)}</li>`).join('');
+  refreshIcons();
 }
 
 /* ============================================================== Blockly init */
@@ -1178,6 +1305,12 @@ function ensureBlockly() {
   if (state.ws) { resizeWorkspace(state.ws); return state.ws; }
   const container = $('#blocklyDiv');
   state.ws = createWorkspace(container, { loadStarter: true });
+  state.ws.addChangeListener((e) => { if (!e.isUiEvent) scheduleDraftSave(); });
+  if (pendingProgram) {
+    state.ws.clear();
+    loadProgram(state.ws, pendingProgram);
+    pendingProgram = null;
+  }
   resizeWorkspace(state.ws);
   requestAnimationFrame(() => resizeWorkspace(state.ws));
   return state.ws;
@@ -1461,6 +1594,42 @@ function stopFlightLoop() {
   flightLoopToken++;
 }
 
+/* ============================================================ team name */
+const TEAM_PLACEHOLDERS = ['', 'team', 'team alpha', 'unnamed team', 'student team', 'team vulcan'];
+
+function currentTeamName() { return ($('#teamName').value || '').trim(); }
+
+function teamNameIsValid() {
+  const name = currentTeamName();
+  return name.length > 0 && !TEAM_PLACEHOLDERS.includes(name.toLowerCase());
+}
+
+function openTeamModal() {
+  const modal = $('#teamModal');
+  if (!modal) return;
+  $('#teamModalInput').value = currentTeamName();
+  modal.classList.remove('is-hidden');
+  setTimeout(() => $('#teamModalInput')?.focus(), 40);
+  refreshIcons();
+}
+
+function closeTeamModal() { $('#teamModal')?.classList.add('is-hidden'); }
+
+function applyTeamName(name) {
+  const value = String(name || '').trim().slice(0, 32);
+  $('#teamName').value = value;
+  state.team = value;
+  localStorage.setItem('of.team', state.team);
+  updateTeamDecal(vabView?.rocket, state.team);
+  updateTeamDecal(flightView?.rocket, state.team);
+  scheduleDraftSave();
+}
+
+function requestExport() {
+  if (teamNameIsValid()) { exportSubmission(); return; }
+  openTeamModal();
+}
+
 /* ================================================================== export */
 function exportSubmission() {
   const team = safeName($('#teamName').value || state.team);
@@ -1516,6 +1685,10 @@ async function importMissionFile(file) {
     state.resultShown = false;
     $('#resultOverlay').classList.add('is-hidden');
     if (flightView) prepareFlightScene();
+    revealMissionTab();
+    setMode('mission');
+    vabView?.setTargetPlanet(state.mission.destination);
+    scheduleDraftSave();
     toast(`Mission loaded: ${state.mission.name}`, 'ok');
   } catch (err) {
     toast(`Mission import failed: ${err.message}`, 'bad');
@@ -1543,12 +1716,29 @@ function bindEvents() {
     // Live 3D hull decal: repaint the canvas texture without rebuilding meshes.
     updateTeamDecal(vabView?.rocket, state.team);
     updateTeamDecal(flightView?.rocket, state.team);
+    scheduleDraftSave();
   });
 
   $$('.mode-tab').forEach((tab) => tab.addEventListener('click', () => setMode(tab.dataset.mode)));
 
-  $('#exportBtn').addEventListener('click', exportSubmission);
-  $('#resultExport').addEventListener('click', exportSubmission);
+  $('#exportBtn').addEventListener('click', requestExport);
+  $('#resultExport').addEventListener('click', requestExport);
+  $('#teamModalCancel')?.addEventListener('click', closeTeamModal);
+  $('#teamModal')?.addEventListener('click', (e) => { if (e.target === $('#teamModal')) closeTeamModal(); });
+  $('#teamModalSave')?.addEventListener('click', () => {
+    applyTeamName($('#teamModalInput').value);
+    if (!teamNameIsValid()) {
+      toast('Enter a real team name to export.', 'bad');
+      $('#teamModalInput').focus();
+      return;
+    }
+    closeTeamModal();
+    exportSubmission();
+  });
+  $('#teamModalInput')?.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') $('#teamModalSave').click();
+    if (e.key === 'Escape') closeTeamModal();
+  });
   $('#importMissionBtn').addEventListener('click', () => $('#missionFile').click());
   $('#missionFile').addEventListener('change', async (e) => {
     const f = e.target.files?.[0];
@@ -1561,6 +1751,30 @@ function bindEvents() {
     onChangeDesign();
     toast('Default stack restored.', '');
   });
+
+  $('#clearDraftBtn')?.addEventListener('click', () => {
+    if (!window.confirm('Clear the saved draft and reset the studio?')) return;
+    clearDraft();
+    state.parts = defaultRocketParts();
+    state.engine = { ...DEFAULT_ENGINE };
+    state.mission = defaultMission();
+    state.team = 'Team Vulcan';
+    pendingProgram = null;
+    $('#teamName').value = state.team;
+    $('#scaleRange').value = Math.round(state.engine.scale * 100);
+    $('#scaleVal').textContent = '100%';
+    $('#pressureRange').value = state.engine.pressure;
+    $('#pressureVal').textContent = `${state.engine.pressure.toFixed(1)} MPa`;
+    $('#nozzleSelect').value = state.engine.nozzle;
+    $$('#fuelSegmented .seg').forEach((b) => b.classList.toggle('active', b.dataset.fuel === state.engine.fuel));
+    if (state.ws) { state.ws.clear(); loadProgram(state.ws, starterProgram()); }
+    renderMissionUi();
+    onChangeDesign({ immediate: true });
+    vabView?.setTargetPlanet(state.mission.destination);
+    toast('Draft cleared.', '');
+  });
+
+  window.addEventListener('beforeunload', saveDraft);
 
   $('#starterBtn').addEventListener('click', resetStarterProgram);
   $('#runProgramBtn').addEventListener('click', startFlight);
@@ -1643,6 +1857,7 @@ function bindEvents() {
 }
 
 function init() {
+  restoreDraft();
   renderCatalog();
   initEngineControls();
   renderStack();
@@ -1651,11 +1866,13 @@ function init() {
 
   bindEvents();
   updateStatsUi();
-  vabView.setRocket(state.parts, state.engine);
+  vabView.setRocket(state.parts, state.engine, state.team);
+  vabView.setTargetPlanet(state.mission.destination);
 
   if (window.location.hash === '#launch') setMode('launch');
   refreshIcons();
 
+  if (draftRestored) setTimeout(() => toast('Draft restored automatically', ''), 600);
   // Warm the Blockly module without touching the hidden container.
   setTimeout(() => { updateStatsUi(); }, 60);
 }

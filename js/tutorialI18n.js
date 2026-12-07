@@ -27,7 +27,7 @@
   /* --------------------------------------------------------- dictionary */
   const MY = {
     /* top bar */
-    'FLIGHT SCHOOL · FIELD MANUAL': 'ပျံသန်းကျောင်း · ကွင်းဆင်းလက်စွဲ',
+    'FLIGHT SCHOOL · FIELD MANUAL': 'ပျံသန်းရေးလေ့ကျင့်ကျောင်း · ကွင်းဆင်းလက်စွဲ',
     'Studio': 'စတူဒီယို',
     'Console': 'ကွန်ဆိုးလ်',
     'Flight School': 'ပျံသန်းကျောင်း',
@@ -66,7 +66,7 @@
     'Glossary': 'ဝေါဟာရ',
 
     /* hero */
-    'Flight School · Interactive field manual': 'ပျံသန်းကျောင်း · အပြန်အလှန်ကွင်းဆင်းလက်စွဲ',
+    'Flight School · Interactive field manual': 'ပျံသန်းရေးလေ့ကျင့်ကျောင်း · အပြန်အလှန်ကွင်းဆင်းလက်စွဲ',
     'Everything in the Orbital Forge competition in one place: how a round works, every VAB control, the full Blockly dictionary, flight HUD and camera keys, and the judge\'s evaluation console. Jump to any chapter from the contents, or press the ? buttons inside the Studio.':
       'Orbital Forge ပြိုင်ပွဲရှိ အရာအားလုံးကို တစ်နေရာတည်းတွင် ဖတ်ရှုနိုင်ပါသည်။ ပြိုင်ပွဲတစ်ပတ် လည်ပတ်ပုံ၊ VAB ထိန်းချုပ်မှုတိုင်း၊ Blockly အဘိဓာန် အပြည့်အစုံ၊ ပျံသန်းမှု HUD နှင့် ကင်မရာ ခလုတ်များ၊ အကဲဖြတ်သူ၏ ကွန်ဆိုးလ် ပါဝင်သည်။ မာတိကာမှ မည်သည့်အခန်းကိုမဆို ခုန်ကြည့်နိုင်သည် သို့မဟုတ် စတူဒီယိုထဲရှိ ? ခလုတ်များကို နှိပ်ပါ။',
     'Open the Studio': 'စတူဒီယို ဖွင့်ရန်',
@@ -195,6 +195,35 @@
     'Re-entry burn-up': 'လေထုထဲ ပြန်ဝင်စဉ် မီးလောင်ခြင်း',
     'Hard landing': 'ခက်ခဲသော ဆင်းသက်မှု',
     'Stranded in space': 'အာကာသထဲ လမ်းပျောက်ခြင်း',
+
+    /* common labels, table headers and block names */
+    'Cause:': 'အကြောင်းရင်း:',
+    'Fix:': 'ဖြေရှင်းချက်:',
+    'Copy': 'ကူးယူ',
+    'Meaning': 'အဓိပ္ပာယ်',
+    'Term': 'ဝေါဟာရ',
+    'Readout': 'ဖတ်ရှုချက်',
+    'What to aim for': 'ရည်မှန်းရမည့်အရာ',
+    'What happens': 'မည်သို့ ဖြစ်ပျက်သည်',
+    'Component': 'အစိတ်အပိုင်း',
+    'Max points': 'အမြင့်ဆုံးအမှတ်',
+    'How it is earned': 'အမှတ်ရရှိပုံ',
+    'Mission': 'မစ်ရှင်',
+    'Open': 'ဖွင့်ရန်',
+    'Phase': 'အဆင့်',
+    'Required Δv': 'လိုအပ်သော Δv',
+    'Center of mass': 'ဒြပ်ထုဗဟို',
+    'Flight': 'ပျံသန်းမှု',
+    'Sensors': 'ဆင်ဆာ',
+    'Logic': 'ယုတ္တိ',
+    'Math': 'သင်္ချာ',
+    'vertical speed': 'ဒေါင်လိုက် အလျင်',
+    'Thrust ×': 'တွန်းအား ×',
+    'Evaluate all': 'အားလုံးကို အကဲဖြတ်ရန်',
+    'activate next stage': 'နောက်အဆင့် စတင်ရန်',
+    'set throttle to 100 %': 'throttle ကို 100% သတ်မှတ်',
+    'set throttle to 0 %': 'throttle ကို 0% သတ်မှတ်',
+    'wait until': 'စောင့်ရန် (အထိ)',
 
     /* section E */
     'Judge console': 'အကဲဖြတ် ကွန်ဆိုးလ်',
