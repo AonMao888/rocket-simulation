@@ -1444,6 +1444,16 @@ html[lang="my"] body {
   font-family: 'CustomMyanmarFont', 'Segoe UI', system-ui, sans-serif;
   line-height: 1.8;
 }
+html[lang="my"] h1,
+html[lang="my"] h2,
+html[lang="my"] h3,
+html[lang="my"] h4,
+html[lang="my"] .btn,
+html[lang="my"] .toc-link,
+html[lang="my"] .lang-btn {
+  font-family: 'CustomMyanmarFont', 'Segoe UI', system-ui, sans-serif;
+  line-height: 1.6;
+}
 html[lang="my"] .mono,
 html[lang="my"] code,
 html[lang="my"] .kbd,
@@ -1802,4 +1812,95 @@ html[lang="my"] .toc-link { line-height: 1.8; }
   .tut-table { min-width: 480px; }
   .recipe .rc { font-size: 11px; }
   .topbar .tut-btn-label { display: none; }
+}
+
+/* ================================================= advanced mission UI */
+/* Live milestone checklist (flight HUD + judge arena). */
+.mission-checklist {
+  position: absolute;
+  left: 14px;
+  top: 86px;
+  z-index: 5;
+  width: min(240px, 44vw);
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: rgba(4, 12, 20, 0.72);
+  backdrop-filter: blur(6px);
+  pointer-events: none;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  line-height: 1.55;
+  color: var(--muted);
+}
+.mission-checklist .mc-head {
+  display: flex; justify-content: space-between; gap: 8px;
+  margin-bottom: 6px;
+  font-size: 7.5px; letter-spacing: 0.16em; text-transform: uppercase; color: var(--faint);
+}
+.mission-checklist .mc-head b { color: var(--cyan-soft); font-weight: 400; }
+.mission-checklist .mc-item { display: flex; align-items: flex-start; gap: 7px; }
+.mission-checklist .mc-item + .mc-item { margin-top: 2px; }
+.mission-checklist .mc-item .st { flex: none; color: var(--faint); }
+.mission-checklist .mc-item.done { color: var(--teal); }
+.mission-checklist .mc-item.done .st { color: var(--teal); }
+.judge-checklist { top: 56px; left: 12px; width: min(212px, 40%); font-size: 8.5px; }
+
+/* Judge camera preset buttons. */
+.cam-btn {
+  padding: 4px 9px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: rgba(4, 12, 20, 0.7);
+  color: var(--faint);
+  font-family: var(--font-mono);
+  font-size: 8px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  transition: 0.15s;
+}
+.cam-btn:hover { color: var(--cyan-soft); border-color: var(--line-strong); }
+.cam-btn.active { color: var(--cyan); border-color: var(--line-strong); background: rgba(77, 230, 255, 0.1); }
+
+@media (max-width: 720px) {
+  .mission-checklist { display: none; }
+}
+
+/* ================================================== failure feedback UI */
+.failure-banner {
+  position: absolute;
+  top: 84px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 30;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  width: min(560px, calc(100% - 32px));
+  padding: 10px 12px;
+  border: 1px solid rgba(255, 95, 126, 0.55);
+  border-left: 3px solid var(--red);
+  border-radius: 9px;
+  background: linear-gradient(135deg, rgba(60, 12, 22, 0.92), rgba(20, 8, 14, 0.92));
+  box-shadow: 0 0 26px rgba(255, 95, 126, 0.22);
+  backdrop-filter: blur(8px);
+  font-family: var(--font-mono);
+  animation: bannerIn 0.25s ease-out;
+}
+@keyframes bannerIn {
+  from { opacity: 0; transform: translate(-50%, -6px); }
+  to { opacity: 1; transform: translate(-50%, 0); }
+}
+.failure-banner .fb-icon { flex: none; display: grid; place-items: center; width: 24px; height: 24px; color: var(--red); }
+.failure-banner .fb-icon svg { width: 18px; height: 18px; }
+.failure-banner .fb-body { display: flex; flex-direction: column; gap: 3px; min-width: 0; flex: 1; }
+.failure-banner .fb-body b { color: var(--red); font-size: 9px; letter-spacing: 0.16em; }
+.failure-banner .fb-body span { color: #ffd6dc; font-size: 10.5px; line-height: 1.5; }
+.failure-banner .icon-btn { flex: none; }
+.judge-failure { top: auto; bottom: 52px; width: min(430px, calc(100% - 24px)); }
+.fail-tag { display: block; margin-top: 2px; max-width: 132px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--red); font-size: 7.5px; letter-spacing: 0.04em; }
+.btn.muted, .cam-btn.muted { color: var(--red); border-color: rgba(255, 95, 126, 0.35); }
+@media (max-width: 720px) {
+  .failure-banner { top: 64px; }
+  .failure-banner .fb-body span { font-size: 9.5px; }
 }

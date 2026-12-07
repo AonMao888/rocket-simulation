@@ -3,14 +3,17 @@
    ========================================================================= */
 
 import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import {
-  DESTINATIONS, GOALS, DEFAULT_ENGINE, PART_DEFS, defaultMission, normalizeMission,
+  DESTINATIONS, GOALS, MISSION_TYPES, DEFAULT_ENGINE, PART_DEFS, defaultMission, normalizeMission,
   buildRocketStats, FlightSim, computeScore, clamp
 } from './physics.js';
 import {
   createRocket, createCelestialBody, createStars, createLaunchPad, disposeObject,
-  updateRocketFX
+  updateRocketFX, updateTeamDecal, createSatellite, updateSatelliteDeploy,
+  triggerExplosion, updateExplosions, clearExplosions
 } from './modelLoader.js';
+import { playExplosion, toggleMuted, isMuted } from './sfx.js';
 import { createHeadlessWorkspace, makeRunner, starterProgram } from './blocklySetup.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -21,6 +24,7 @@ const state = {
   mission: defaultMission(),
   destination: 'moon',
   goal: 'orbit',
+  missionType: 'orbit',
   teams: [],
   selectedId: null,
   warp: 20,
@@ -96,11 +100,44 @@ class ArenaView {
     this.bodyGroup = null;
     this.padGroup = null;
     this.bodyKind = null;
+    this.secondaryGroup = null;
+    this.secondaryKind = null;
+    this.trajectory = null;
+    this.travelMarker = null;
+    this.pathCurve = null;
+    this.satelliteProp = null;
+    this.satelliteDeploy = 0;
     this.time = 0;
-    this.look = new THREE.Vector3(0, ARENA_RADIUS, 0);
     this.team = null;
+    this.missionDest = 'moon';
+    this.cameraMode = 'follow';
+    this.lastExplosionSim = null;
+    this.shake = 0;
+
+    this.controls = new OrbitControls(this.camera, canvas);
+    this.controls.enableDamping = true;
+    this.controls.dampingFactor = 0.075;
+    this.controls.rotateSpeed = 0.82;
+    this.controls.zoomSpeed = 0.9;
+    this.controls.panSpeed = 0.85;
+    this.controls.screenSpacePanning = true;
+    this.controls.minDistance = 1.2;
+    this.controls.maxDistance = 2400;
+    this.controls.target.set(0, ARENA_RADIUS, 0);
+    this.controls.update();
+    this.cameraTween = null;
+    this.lastFocus = new THREE.Vector3(0, ARENA_RADIUS, 0);
+    this.controls.addEventListener('start', () => {
+      this.cameraTween = null;
+      this.lastFocus.copy(this.followPoint());
+    });
+    this.controls.addEventListener('end', () => {
+      this.cameraTween = null;
+      this.lastFocus.copy(this.followPoint());
+    });
 
     this.setWorld('earth');
+    this.setSecondary('moon');
     this._observe();
   }
 
@@ -138,32 +175,220 @@ class ArenaView {
     this.team = team;
     if (this.rocket) { disposeObject(this.rocket); this.rocket = null; }
     if (!team) return;
-    const rocket = createRocket(team.parts, team.engine, { withFlames: true, external: true });
+    const rocket = createRocket(team.parts, team.engine, { withFlames: true, external: true, teamName: team.team });
     rocket.rotation.y = Math.PI * 0.12;
     this.anchor.add(rocket);
     this.rocket = rocket;
     this.setWorld('earth');
-    this.snapCamera();
+    this.snapCamera(this.cameraMode);
   }
 
-  snapCamera() {
+  setDestination(kind) {
+    this.missionDest = (kind === 'earth' || DESTINATIONS[kind]) ? kind : 'custom';
+  }
+
+  /* -------------------------------------------------- dual-planet scene */
+  setSecondary(kind) {
+    const normalized = (kind === 'earth' || DESTINATIONS[kind]) ? kind : 'custom';
+    if (this.secondaryGroup) disposeObject(this.secondaryGroup);
+    this.secondaryKind = normalized;
+    const group = new THREE.Group();
+    group.add(createCelestialBody(normalized, { radius: 18, external: true, clouds: false }));
+    const ringMat = new THREE.MeshBasicMaterial({ color: 0x35e6ff, transparent: true, opacity: 0.25 });
+    for (let i = 0; i < 2; i++) {
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(25 + i * 9, 0.06, 6, 110), ringMat);
+      ring.rotation.x = Math.PI / 2 - 0.3 - i * 0.22;
+      group.add(ring);
+    }
+    const zone = new THREE.Mesh(
+      new THREE.TorusGeometry(31, 0.12, 8, 100),
+      new THREE.MeshBasicMaterial({ color: 0x2ee6b8, transparent: true, opacity: 0.7 })
+    );
+    zone.rotation.x = Math.PI / 2;
+    group.add(zone);
+    group.position.set(-260, 0, 0);
+    this.scene.add(group);
+    this.secondaryGroup = group;
+    this._buildTrajectory();
+  }
+
+  _buildTrajectory() {
+    if (this.trajectory) {
+      this.scene.remove(this.trajectory);
+      this.trajectory.geometry?.dispose();
+      this.trajectory.material?.dispose();
+      this.trajectory = null;
+    }
+    if (this.travelMarker) {
+      this.scene.remove(this.travelMarker);
+      this.travelMarker.geometry?.dispose();
+      this.travelMarker.material?.dispose();
+      this.travelMarker = null;
+    }
+    const from = new THREE.Vector3(0, ARENA_RADIUS + 2, 0);
+    const to = (this.secondaryGroup ? this.secondaryGroup.position.clone() : new THREE.Vector3(-260, 0, 0))
+      .add(new THREE.Vector3(0, 18, 0));
+    const mid = from.clone().lerp(to, 0.5).add(new THREE.Vector3(0, 110, 0));
+    this.pathCurve = new THREE.QuadraticBezierCurve3(from, mid, to);
+    this.trajectory = new THREE.Line(
+      new THREE.BufferGeometry().setFromPoints(this.pathCurve.getPoints(90)),
+      new THREE.LineBasicMaterial({ color: 0x35e6ff, transparent: true, opacity: 0.4 })
+    );
+    this.scene.add(this.trajectory);
+    this.travelMarker = new THREE.Mesh(
+      new THREE.SphereGeometry(0.7, 12, 8),
+      new THREE.MeshBasicMaterial({ color: 0x2ee6b8 })
+    );
+    this.scene.add(this.travelMarker);
+  }
+
+  _updateTrajectory(sim) {
+    if (!this.pathCurve || !this.travelMarker) return;
+    let u = 0;
+    if (sim) {
+      if (sim.phase === 'ascent') u = clamp(sim.progress / 0.55, 0, 1) * 0.16;
+      else if (sim.phase === 'transfer') u = 0.5;
+      else if (sim.phase === 'descent') u = 0.82;
+      else if (sim.phase === 'return') u = 0.9;
+      else if (sim.phase === 'complete') u = sim.returned ? 1 : 0.9;
+    }
+    this.travelMarker.position.copy(this.pathCurve.getPointAt(clamp(u, 0, 1)));
+  }
+
+  _updateSatellite(sim, dt) {
+    if (!sim || !sim.satelliteDeployed) {
+      if (this.satelliteProp) {
+        disposeObject(this.satelliteProp);
+        this.satelliteProp = null;
+        this.satelliteDeploy = 0;
+      }
+      return;
+    }
+    if (!this.satelliteProp) {
+      this.satelliteProp = createSatellite();
+      this.satelliteProp.position.copy(this.anchor.position);
+      this.scene.add(this.satelliteProp);
+      this.satelliteDeploy = 0;
+    }
+    this.satelliteDeploy = Math.min(1, this.satelliteDeploy + dt * 0.55);
+    updateSatelliteDeploy(this.satelliteProp, this.satelliteDeploy);
+    const t = this.satelliteDeploy;
+    const a = this.anchor.position;
+    this.satelliteProp.position.set(
+      THREE.MathUtils.lerp(a.x, -260, t * 0.8),
+      THREE.MathUtils.lerp(a.y, 24, t * 0.8),
+      0
+    );
+    this.satelliteProp.rotation.y += dt * 0.5;
+  }
+
+  /* ------------------------------------------------------------ camera */
+  followPoint(out = new THREE.Vector3()) {
     const h = this.rocket?.userData?.height || 16;
+    if (this.rocket) return this.rocket.localToWorld(out.set(0, h * 0.5, 0));
+    const a = this.anchor.position;
+    return out.set(a.x, a.y + h * 0.5, a.z);
+  }
+
+  _preset(mode, focus = this.followPoint()) {
+    const h = this.rocket?.userData?.height || 16;
+    const sec = this.secondaryGroup ? this.secondaryGroup.position : new THREE.Vector3(-260, 0, 0);
+    if (mode === 'system' || mode === 'overview') {
+      const mid = sec.clone().multiplyScalar(0.5);
+      return {
+        target: new THREE.Vector3(mid.x, ARENA_RADIUS * 0.7, mid.z),
+        position: new THREE.Vector3(mid.x + 160, 270, 470)
+      };
+    }
+    if (mode === 'target') {
+      return {
+        target: new THREE.Vector3(sec.x, 20, sec.z),
+        position: new THREE.Vector3(sec.x + 62, 52, 96)
+      };
+    }
+    if (mode === 'earth') {
+      return {
+        target: new THREE.Vector3(0, ARENA_RADIUS + 4, 0),
+        position: new THREE.Vector3(0, ARENA_RADIUS * 2.0, ARENA_RADIUS * 3.2)
+      };
+    }
+    if (mode === 'pad') {
+      return {
+        target: new THREE.Vector3(0, ARENA_RADIUS + 4, 0),
+        position: new THREE.Vector3(7, ARENA_RADIUS + 4, 11)
+      };
+    }
     const dist = 9 + h * 0.8;
-    this.camera.position.set(dist * 0.55, ARENA_RADIUS + dist * 0.3, dist * 1.05);
-    this.look.set(0, ARENA_RADIUS + h * 0.45, 0);
-    this.camera.lookAt(this.look);
+    return {
+      target: focus.clone(),
+      position: focus.clone().add(new THREE.Vector3(dist * 0.55, dist * 0.3, dist * 1.05))
+    };
+  }
+
+  snapCamera(mode = this.cameraMode) {
+    this.cameraMode = mode;
+    this.cameraTween = null;
+    const focus = this.followPoint();
+    const preset = this._preset(mode, focus);
+    this.controls.target.copy(preset.target);
+    this.camera.position.copy(preset.position);
+    this.lastFocus.copy(focus);
+    this.controls.update();
+  }
+
+  setCameraMode(mode) {
+    this.cameraMode = mode;
+    const focus = this.followPoint();
+    const preset = this._preset(mode, focus);
+    const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+    if (reduceMotion) { this.snapCamera(mode); return; }
+    this.cameraTween = {
+      elapsed: 0, duration: 0.75,
+      follow: mode === 'follow',
+      fromPos: this.camera.position.clone(),
+      fromTarget: this.controls.target.clone(),
+      offset: preset.position.clone().sub(preset.target),
+      fixedPos: preset.position.clone(),
+      fixedTarget: preset.target.clone()
+    };
+    this.lastFocus.copy(focus);
+  }
+
+  _stepCameraTween(dt) {
+    const tw = this.cameraTween;
+    if (!tw) return;
+    tw.elapsed += Math.max(0, dt);
+    const u = clamp(tw.elapsed / tw.duration, 0, 1);
+    const k = u * u * (3 - 2 * u);
+    const focus = this.followPoint();
+    const endTarget = tw.follow ? focus : tw.fixedTarget;
+    const endPos = tw.follow ? focus.clone().add(tw.offset) : tw.fixedPos;
+    this.controls.target.lerpVectors(tw.fromTarget, endTarget, k);
+    this.camera.position.lerpVectors(tw.fromPos, endPos, k);
+    if (u >= 1) {
+      this.cameraTween = null;
+      this.lastFocus.copy(focus);
+    }
   }
 
   update(sim, dt = 0.016) {
     this.time += dt;
-    const targetKind = sim && sim.phase === 'descent' ? sim.mission.destination : 'earth';
-    if (targetKind !== this.bodyKind) this.setWorld(targetKind);
+    const targetKind = sim && sim.phase === 'descent' ? this.missionDest : 'earth';
+    if (targetKind !== this.bodyKind) {
+      this.setWorld(targetKind);
+      this.snapCamera(this.cameraMode);
+    }
+    const secondary = targetKind === 'earth' ? this.missionDest : 'earth';
+    if (secondary !== this.secondaryKind) this.setSecondary(secondary);
 
     const h = this.rocket?.userData?.height || 16;
     let vis = 0.2;
     if (sim) {
       if (sim.phase === 'descent') vis = 0.3 + clamp(sim.altitude / Math.max(1, sim.descentStartAltitude), 0, 1) * 42;
-      else if (sim.phase === 'transfer') vis = 58;
+      else if (sim.phase === 'return') {
+        const corridor = Math.max(1, sim.mission.milestones.returnCorridorKm) * 1000;
+        vis = 0.3 + clamp(sim.altitude / corridor, 0, 1) * 42;
+      } else if (sim.phase === 'transfer') vis = 58;
       else if (sim.phase === 'complete' && sim.status === 'success' && sim.touchdownSpeed > 0) vis = 0.3;
       else vis = clamp(sim.altitude / Math.max(1000, sim.orbitAltitude), 0, 1.05) * 58;
     }
@@ -175,24 +400,60 @@ class ArenaView {
     if (this.bodyGroup) this.bodyGroup.rotation.y += dt * 0.01;
     if (this.padGroup) this.padGroup.visible = !sim || sim.phase !== 'descent';
     updateRocketFX(this.rocket, this.time, sim ? sim.throttle : 0, !!sim && sim.isFlying);
+    this._updateTrajectory(sim);
+    this._updateSatellite(sim, dt);
 
-    if (this.team) {
-      const a = this.anchor.position;
-      const dist = 9 + h * 0.8;
-      const desired = new THREE.Vector3(a.x + dist * 0.5, a.y + dist * 0.28, a.z + dist * 1.02);
-      const look = new THREE.Vector3(a.x, a.y + h * 0.5, a.z);
-      const k = 1 - Math.exp(-dt * 3.1);
-      this.camera.position.lerp(desired, k);
-      this.look.lerp(look, k);
-      this.camera.lookAt(this.look);
+    if (sim && sim.isFinished && sim.status === 'failed' && this.lastExplosionSim !== sim) {
+      this.lastExplosionSim = sim;
+      this._explode(sim);
+    } else if (!sim || !sim.isFinished) {
+      this.lastExplosionSim = null;
+    }
+    updateExplosions(this.scene, dt);
+
+    if (this.cameraTween) this._stepCameraTween(Math.min(dt, 0.12));
+    else if (this.cameraMode === 'follow' && this.team) {
+      const focus = this.followPoint();
+      const dx = focus.x - this.lastFocus.x;
+      const dy = focus.y - this.lastFocus.y;
+      const dz = focus.z - this.lastFocus.z;
+      if (dx || dy || dz) {
+        this.controls.target.x += dx;
+        this.controls.target.y += dy;
+        this.controls.target.z += dz;
+        this.camera.position.x += dx;
+        this.camera.position.y += dy;
+        this.camera.position.z += dz;
+      }
+      this.lastFocus.copy(focus);
+    }
+    this.controls.update();
+    if (this.shake > 0) {
+      const mag = this.shake * 1.8;
+      this.camera.position.x += (Math.random() - 0.5) * mag;
+      this.camera.position.y += (Math.random() - 0.5) * mag;
+      this.camera.position.z += (Math.random() - 0.5) * mag;
+      this.shake = Math.max(0, this.shake - dt * 1.8);
     }
     this.renderer.render(this.scene, this.camera);
+  }
+
+  _explode(sim) {
+    const pos = this.rocket
+      ? this.rocket.localToWorld(new THREE.Vector3(0, 1.5, 0))
+      : this.anchor.position.clone();
+    const ground = sim.altitude < 5;
+    if (ground) pos.y = ARENA_RADIUS + 0.4;
+    triggerExplosion(this.scene, pos, sim.outcome || '', { ground, gravity: 5 });
+    if (this.rocket) this.rocket.visible = false;
+    this.shake = 1;
+    playExplosion();
   }
 }
 
 /* =============================================================== room form */
 function readRoom() {
-  const goal = GOALS[state.goal] ? state.goal : 'orbit';
+  const goal = MISSION_TYPES[state.missionType]?.goal || (GOALS[state.goal] ? state.goal : 'orbit');
   return normalizeMission({
     ...state.mission,
     name: $('#judgeName').value.trim() || 'Untitled Mission Room',
@@ -204,6 +465,14 @@ function readRoom() {
     targetRadiusKm: $('#jTarget').value,
     orbitAltitudeKm: $('#judgeOrbit').value,
     transferDeltaV: $('#jTransfer').value,
+    missionType: state.missionType,
+    returnToEarth: state.missionType === 'return',
+    milestones: {
+      stageSeparationKm: $('#jStageKm').value,
+      satelliteMinKm: $('#jSatMin').value,
+      satelliteMaxKm: $('#jSatMax').value,
+      returnCorridorKm: $('#jCorridor').value
+    },
     constraints: {
       maxBudget: $('#jBudget').value,
       maxMass: $('#jMass').value,
@@ -218,6 +487,7 @@ function fillRoomForm(mission) {
   state.mission = m;
   state.destination = m.destination;
   state.goal = m.constraints.goal;
+  state.missionType = m.missionType;
   $('#judgeName').value = m.name;
   $('#judgeAuthor').value = m.author;
   $('#judgeOrbit').value = m.orbitAltitudeKm;
@@ -229,7 +499,12 @@ function fillRoomForm(mission) {
   $('#jBudget').value = m.constraints.maxBudget;
   $('#jMass').value = m.constraints.maxMass;
   $('#jTouchdown').value = m.constraints.maxTouchdownSpeed;
+  $('#jStageKm').value = m.milestones.stageSeparationKm;
+  $('#jSatMin').value = m.milestones.satelliteMinKm;
+  $('#jSatMax').value = m.milestones.satelliteMaxKm;
+  $('#jCorridor').value = m.milestones.returnCorridorKm;
   $$('[data-dest]').forEach((b) => b.classList.toggle('active', b.dataset.dest === state.destination));
+  $$('[data-mtype]').forEach((b) => b.classList.toggle('active', b.dataset.mtype === state.missionType));
   $$('[data-goal]').forEach((b) => b.classList.toggle('active', b.dataset.goal === state.goal));
   updateRoomBadge();
 }
@@ -237,12 +512,12 @@ function fillRoomForm(mission) {
 function updateRoomBadge() {
   const badge = $('#roomBadge');
   const dest = DESTINATIONS[state.destination]?.label || 'Custom';
-  const goal = GOALS[state.goal]?.short || 'Orbit';
+  const type = MISSION_TYPES[state.missionType]?.short || GOALS[state.goal]?.short || 'Orbit';
   const g = Number($('#jGravity').value) || 0;
   const p = Number($('#jPressure').value) || 0;
   const orbit = Number($('#judgeOrbit').value) || 0;
-  badge.textContent = `${dest} · ${goal}`;
-  $('#roomHint').textContent = `${dest} room · g ${g.toFixed(2)} m/s² · ${p.toFixed(2)} kPa · target ${orbit} km · goal ${goal}.`;
+  badge.textContent = `${dest} · ${type}`;
+  $('#roomHint').textContent = `${dest} room · g ${g.toFixed(2)} m/s² · ${p.toFixed(2)} kPa · target ${orbit} km · mission ${type}.`;
 }
 
 function applyPreset(key) {
@@ -262,6 +537,7 @@ function applyPreset(key) {
 function onRoomChanged(invalidate = true) {
   state.mission = readRoom();
   updateRoomBadge();
+  arenaView?.setDestination(state.mission.destination);
   if (invalidate) invalidateResults();
 }
 
@@ -287,7 +563,19 @@ function invalidateResults() {
 function setGoal(goal) {
   if (!GOALS[goal]) return;
   state.goal = goal;
+  const type = goal === 'roundtrip' ? 'return' : goal === 'landing' ? 'landing' : 'orbit';
+  state.missionType = type;
+  $$('[data-mtype]').forEach((b) => b.classList.toggle('active', b.dataset.mtype === type));
   $$('[data-goal]').forEach((b) => b.classList.toggle('active', b.dataset.goal === goal));
+  onRoomChanged(true);
+}
+
+function setMissionType(type) {
+  if (!MISSION_TYPES[type]) return;
+  state.missionType = type;
+  state.goal = MISSION_TYPES[type].goal;
+  $$('[data-mtype]').forEach((b) => b.classList.toggle('active', b.dataset.mtype === type));
+  $$('[data-goal]').forEach((b) => b.classList.toggle('active', b.dataset.goal === state.goal));
   onRoomChanged(true);
 }
 
@@ -362,6 +650,7 @@ function roomMismatch(team) {
   if (team.missionId && team.missionId !== room.id) return true;
   if (src.destination && src.destination !== room.destination) return true;
   if (src.constraints?.goal && src.constraints.goal !== room.constraints.goal) return true;
+  if (src.missionType && room.missionType && src.missionType !== room.missionType) return true;
   const srcOrbit = Number(src.orbitAltitudeKm);
   if (Number.isFinite(srcOrbit) && srcOrbit > 0 && srcOrbit !== Number(room.orbitAltitudeKm)) return true;
   return false;
@@ -403,6 +692,8 @@ function selectTeam(id) {
   state.runStats = null;
   state.runFinalized = false;
   state.runAnimated = false;
+  clearExplosions(arenaView?.scene);
+  $('#judgeFailureBanner')?.classList.add('is-hidden');
   const team = getSelectedTeam();
   if (arenaView) arenaView.setTeam(team);
   $('#arenaPlaceholder').classList.toggle('is-hidden', !!team);
@@ -433,6 +724,15 @@ function sortTeams() {
   });
 }
 
+const FAILURE_ICONS = { pad: '💥', crash: '💥', reentry: '🔥', engine: '🔥', staging: '⚙️', maxq: '🌪️', stranded: '🛰️' };
+
+function failureTag(r) {
+  if (!r || r.completed || !r.failureKind) return '';
+  const icon = FAILURE_ICONS[r.failureKind] || '⚠️';
+  const speed = r.touchdownSpeed > 0 ? ` (${r.touchdownSpeed} m/s)` : '';
+  return `<small class="fail-tag">${icon} ${escapeHtml(r.failureLabel || 'Failure')}${speed}</small>`;
+}
+
 function renderLeaderboard() {
   const body = $('#leaderboardBody');
   if (!state.teams.length) {
@@ -451,8 +751,8 @@ function renderLeaderboard() {
       <tr data-team="${team.id}" class="${team.id === state.selectedId ? 'active' : ''}" style="cursor:pointer">
         <td class="rank ${has && rank <= 3 ? 'top' + rank : ''}">${has ? String(rank).padStart(2, '0') : '—'}</td>
         <td class="team-name">${escapeHtml(team.team)}<small>${escapeHtml(team.missionName || 'submission')}</small></td>
-        <td class="col-status ${status[1]}">${status[0]}</td>
-        <td class="points">${has ? r.score : '—'}<small>/1000</small></td>
+        <td class="col-status ${status[1]}" title="${escapeHtml(r?.outcome || '')}">${status[0]}${failureTag(r)}</td>
+        <td class="points" title="${escapeHtml(r?.breakdown ? `Objectives ${r.breakdown.objectives} · Milestones ${r.breakdown.milestones} · Fuel ${r.breakdown.fuel} · Safe ${r.breakdown.safe} · Budget −${r.breakdown.budgetPenalty} · Burn-up −${r.breakdown.burnPenalty}` : '')}">${has ? r.score : '—'}<small>/1000</small></td>
         <td class="num">${has ? `${r.fuelPct.toFixed(1)}%` : '—'}</td>
         <td class="num col-time">${has ? fmtClock(r.flightTime) : '—'}</td>
         <td class="num col-touch">${has && r.touchdownSpeed > 0 ? `${r.touchdownSpeed.toFixed(1)} m/s` : '—'}</td>
@@ -520,6 +820,11 @@ function finalizeAnimatedRun() {
     team.lastSim = sim;
     team.running = false;
   }
+  const banner = $('#judgeFailureBanner');
+  if (banner) {
+    banner.classList.toggle('is-hidden', result.completed);
+    if (!result.completed) $('#judgeFailureReason').textContent = result.outcome || 'Unknown anomaly.';
+  }
   setBusy(false);
   setEvalStatus(`${team?.team || 'Team'} · ${result.completed ? 'success' : 'failed'} · ${result.score} pts`, false);
   renderLeaderboard();
@@ -567,6 +872,8 @@ async function evaluateAll() {
   state.runStats = null;
   state.runFinalized = false;
   state.runAnimated = false;
+  clearExplosions(arenaView?.scene);
+  $('#judgeFailureBanner')?.classList.add('is-hidden');
   setBusy(true);
   setEvalStatus('Evaluating field…', true);
   const teams = [...state.teams];
@@ -595,6 +902,7 @@ function updateArenaHud() {
   const team = getSelectedTeam();
   const sim = state.sim;
   const showSim = sim && (state.evaluating || state.runFinalized);
+  renderJudgeChecklist(showSim ? sim : null);
   if (!team) {
     $('#arenaAlt').textContent = '0 m';
     $('#arenaVel').textContent = '0 m/s';
@@ -624,9 +932,31 @@ function updateArenaHud() {
   }
 }
 
+/** Live milestone checklist in the evaluation arena. */
+function renderJudgeChecklist(sim) {
+  const el = $('#judgeChecklist');
+  if (!el) return;
+  if (!sim) {
+    el.innerHTML = '';
+    el.dataset.key = '';
+    return;
+  }
+  const key = sim.checklist.map((i) => (i.done ? '1' : '0')).join('');
+  if (key === el.dataset.key) return;
+  el.dataset.key = key;
+  const done = sim.checklist.filter((i) => i.done).length;
+  el.innerHTML = `<div class="mc-head"><span>Mission milestones</span><b>${done}/${sim.checklist.length}</b></div>` +
+    sim.checklist.map((i) => `
+      <div class="mc-item ${i.done ? 'done' : ''}">
+        <span class="st">${i.done ? '✓' : '○'}</span>
+        <span>${escapeHtml(i.label)}</span>
+      </div>`).join('');
+}
+
 /* ==================================================================== boot */
 function bindForm() {
-  ['jGravity', 'jPressure', 'jDistance', 'judgeOrbit', 'jTarget', 'jTransfer', 'jBudget', 'jMass', 'jTouchdown']
+  ['jGravity', 'jPressure', 'jDistance', 'judgeOrbit', 'jTarget', 'jTransfer', 'jBudget', 'jMass', 'jTouchdown',
+    'jStageKm', 'jSatMin', 'jSatMax', 'jCorridor']
     .forEach((id) => {
       const el = document.getElementById(id);
       el.addEventListener('input', () => onRoomChanged(true));
@@ -637,14 +967,29 @@ function bindForm() {
     const btn = e.target.closest('[data-dest]');
     if (btn) applyPreset(btn.dataset.dest);
   });
-  $('#goalOptions').addEventListener('click', (e) => {
-    const btn = e.target.closest('[data-goal]');
-    if (btn) setGoal(btn.dataset.goal);
+  $('#missionTypeOptions').addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-mtype]');
+    if (btn) setMissionType(btn.dataset.mtype);
   });
   $$('[data-jwarp]').forEach((b) => b.addEventListener('click', () => {
     state.warp = Number(b.dataset.jwarp);
     $$('[data-jwarp]').forEach((x) => x.classList.toggle('active', x === b));
   }));
+  $$('#judgeCam [data-jcam]').forEach((b) => b.addEventListener('click', () => {
+    arenaView?.setCameraMode(b.dataset.jcam);
+    $$('#judgeCam [data-jcam]').forEach((x) => x.classList.toggle('active', x === b));
+  }));
+  const muteBtn = $('#judgeMuteBtn');
+  if (muteBtn) {
+    const paintMute = () => {
+      muteBtn.innerHTML = `<i data-lucide="${isMuted() ? 'volume-x' : 'volume-2'}"></i>`;
+      muteBtn.classList.toggle('muted', isMuted());
+      refreshIcons();
+    };
+    muteBtn.addEventListener('click', () => { toggleMuted(); paintMute(); });
+    paintMute();
+  }
+  $('#judgeFailureClose')?.addEventListener('click', () => $('#judgeFailureBanner').classList.add('is-hidden'));
 
   window.addEventListener('load', refreshIcons);
   setTimeout(refreshIcons, 400);
@@ -665,6 +1010,8 @@ function bindMissionActions() {
     fillRoomForm(state.mission);
     state.destination = state.mission.destination;
     state.goal = state.mission.constraints.goal;
+    state.missionType = state.mission.missionType;
+    arenaView?.setDestination(state.destination);
     state.evaluating = false;
     invalidateResults();
     toast('Mission room reset to defaults.', '');
@@ -758,6 +1105,7 @@ function init() {
   bindForm();
   bindMissionActions();
   arenaView = new ArenaView($('#judgeCanvas'));
+  arenaView.setDestination(state.mission.destination);
   bindTeams();
   renderTeams();
   renderLeaderboard();
@@ -765,6 +1113,11 @@ function init() {
   setEvalStatus('Idle · select a team');
   refreshIcons();
   requestAnimationFrame(loop);
+}
+
+// Debug hook: inspect the arena from the console with #debug in the URL.
+if (window.location.hash === '#debug') {
+  window.__jf = { state, arena: () => arenaView };
 }
 
 init();

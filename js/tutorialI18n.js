@@ -165,6 +165,37 @@
     'Planet / orbit overview': 'ဂြိုဟ် / ပတ်လမ်း မြင်ကွင်း',
     'Launchpad view': 'လွှတ်တင်စင် မြင်ကွင်း',
 
+    /* advanced mission features */
+    'Satellite Payload': 'ဂြိုဟ်တု တင်ဆောင်မှု',
+    'Payload Fairing': 'ပါဝါယိုက် အကာအကွယ်',
+    'Heat Shield': 'အပူကာဒိုင်း',
+    'Parachute': 'ဆင်းသက်လေထီး',
+    'deploy satellite payload': 'ဂြိုဟ်တု တင်ဆောင်မှုကို လွှတ်ထုတ်ရန်',
+    'deploy heat shield / parachute': 'အပူကာဒိုင်း / လေထီး ဖြန့်ရန်',
+    'set heading towards': 'ဦးတည်ချက် သတ်မှတ်ရန်',
+    'distance to Earth': 'ကမ္ဘာနှင့် အကွာအဝေး',
+    'distance to target planet': 'ပစ်မှတ်ဂြိုဟ်နှင့် အကွာအဝေး',
+    'orbital altitude': 'ပတ်လမ်းအမြင့်',
+    'is in target orbit?': 'ပစ်မှတ်ပတ်လမ်းထဲ ရောက်နေပြီလား?',
+    'Example 3 · Satellite deployment': 'နမူနာ ၃ · ဂြိုဟ်တု လွှတ်ထုတ်ခြင်း',
+    'Example 4 · Return to Earth': 'နမူနာ ၄ · ကမ္ဘာသို့ ပြန်လည်ခြင်း',
+    'Earth view': 'ကမ္ဘာ မြင်ကွင်း',
+    'Target planet view': 'ပစ်မှတ်ဂြိုဟ် မြင်ကွင်း',
+    'Full system overview': 'စနစ်တစ်ခုလုံး မြင်ကွင်း',
+    'Mission milestones': 'မစ်ရှင် အဆင့်မှတ်တိုင်များ',
+    'Mission type': 'မစ်ရှင် အမျိုးအစား',
+    'Milestone thresholds': 'အဆင့်မှတ်တိုင် သတ်မှတ်ချက်များ',
+
+    /* flight safety */
+    'Flight safety': 'ပျံသန်းမှု ဘေးကင်းရေး',
+    'Flight safety & avoiding explosions': 'ပျံသန်းမှု ဘေးကင်းရေးနှင့် ပေါက်ကွဲမှု ရှောင်ကြဉ်ခြင်း',
+    'TWR tip-over on the pad': 'TWR နည်းသဖြင့် ပြုတ်ကျခြင်း',
+    'Max-Q structural breakup': 'Max-Q ဖွဲ့စည်းပုံ ပျက်စီးခြင်း',
+    'Engine overheat & staging ignition': 'အင်ဂျင် အပူလွန်ခြင်းနှင့် အဆင့်ခွဲ မီးလောင်ခြင်း',
+    'Re-entry burn-up': 'လေထုထဲ ပြန်ဝင်စဉ် မီးလောင်ခြင်း',
+    'Hard landing': 'ခက်ခဲသော ဆင်းသက်မှု',
+    'Stranded in space': 'အာကာသထဲ လမ်းပျောက်ခြင်း',
+
     /* section E */
     'Judge console': 'အကဲဖြတ် ကွန်ဆိုးလ်',
     'The Judge Console authors the mission room, collects the field\'s submissions and runs the evaluation arena. Everything a team flies is re-simulated here.':

@@ -5,14 +5,16 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import {
-  FUEL_TYPES, NOZZLE_TYPES, PART_DEFS, DEFAULT_ENGINE, GOALS, DESTINATIONS,
+  FUEL_TYPES, NOZZLE_TYPES, PART_DEFS, DEFAULT_ENGINE, GOALS, DESTINATIONS, MISSION_TYPES,
   defaultMission, defaultRocketParts, createPart, buildRocketStats, normalizeMission,
   computeScore, FlightSim, clamp
 } from './physics.js';
 import {
   createRocket, createCelestialBody, createStars, createLaunchPad, createGroundGrid,
-  disposeObject, updateRocketFX, PALETTE
+  disposeObject, updateRocketFX, PALETTE, updateTeamDecal, createSatellite, updateSatelliteDeploy,
+  triggerExplosion, updateExplosions, clearExplosions
 } from './modelLoader.js';
+import { playExplosion, toggleMuted, isMuted } from './sfx.js';
 import {
   createWorkspace, createHeadlessWorkspace, starterProgram, makeRunner,
   serializeWorkspace, workspaceXml, resizeWorkspace, loadProgram
@@ -212,9 +214,9 @@ class VabView {
     this.camera.updateProjectionMatrix();
   }
 
-  setRocket(parts, engine) {
+  setRocket(parts, engine, teamName = '') {
     if (this.rocket) { disposeObject(this.rocket); this.rocket = null; }
-    const rocket = createRocket(parts, engine, { withFlames: true, external: true });
+    const rocket = createRocket(parts, engine, { withFlames: true, external: true, teamName });
     rocket.position.y = 0.36;
     rocket.rotation.y = Math.PI * 0.08;
     this.scene.add(rocket);
@@ -292,6 +294,17 @@ class FlightView {
     this.cameraMode = 'follow';
     this.time = 0;
     this.mountHeight = 0.4;
+    this.secondaryGroup = null;
+    this.secondaryKind = null;
+    this.trajectory = null;
+    this.travelMarker = null;
+    this.pathCurve = null;
+    this.satelliteProp = null;
+    this.satelliteDeploy = 0;
+    this.missionDest = 'moon';
+    this.teamName = '';
+    this.lastExplosionSim = null;
+    this.shake = 0;
 
     this.controls = new OrbitControls(this.camera, canvas);
     this.controls.enableDamping = true;
@@ -351,9 +364,9 @@ class FlightView {
     if (this.rocket) this.rocket.rotation.set(0, 0, 0);
   }
 
-  setRocket(parts, engine, stats) {
+  setRocket(parts, engine, stats, teamName = '') {
     if (this.rocket) { disposeObject(this.rocket); this.rocket = null; }
-    const rocket = createRocket(parts, engine, { withFlames: true, external: true });
+    const rocket = createRocket(parts, engine, { withFlames: true, external: true, teamName });
     rocket.position.set(0, 0, 0);
     rocket.rotation.y = Math.PI * 0.1;
     this.rocketAnchor.add(rocket);
@@ -381,7 +394,21 @@ class FlightView {
   /** Camera pose for a named view. Follow offsets are relative to the rocket. */
   _preset(mode, focus = this.followPoint()) {
     const h = this.rocket?.userData?.height || 18;
-    if (mode === 'overview') {
+    const sec = this.secondaryGroup ? this.secondaryGroup.position : new THREE.Vector3(-280, 0, 0);
+    if (mode === 'system' || mode === 'overview') {
+      const mid = sec.clone().multiplyScalar(0.5);
+      return {
+        target: new THREE.Vector3(mid.x, BODY_RADIUS * 0.8, mid.z),
+        position: new THREE.Vector3(mid.x + 180, 300, 520)
+      };
+    }
+    if (mode === 'target') {
+      return {
+        target: new THREE.Vector3(sec.x, 24, sec.z),
+        position: new THREE.Vector3(sec.x + 70, 60, sec.z + 110)
+      };
+    }
+    if (mode === 'earth') {
       return {
         target: new THREE.Vector3(0, BODY_RADIUS + 6, 0),
         position: new THREE.Vector3(0, BODY_RADIUS * 1.9, BODY_RADIUS * 3.4)
@@ -398,6 +425,106 @@ class FlightView {
       target: focus.clone(),
       position: focus.clone().add(new THREE.Vector3(dist * 0.55, dist * 0.34, dist * 1.05))
     };
+  }
+
+  setDestination(kind) {
+    this.missionDest = (kind === 'earth' || DESTINATIONS[kind]) ? kind : 'custom';
+  }
+
+  /** Second planet in the same scene, parked at a scaled orbital distance. */
+  setSecondary(kind) {
+    const normalized = (kind === 'earth' || DESTINATIONS[kind]) ? kind : 'custom';
+    if (this.secondaryGroup) disposeObject(this.secondaryGroup);
+    this.secondaryKind = normalized;
+    const group = new THREE.Group();
+    const body = createCelestialBody(normalized, { radius: 22, external: true, clouds: false });
+    group.add(body);
+    const ringMat = new THREE.MeshBasicMaterial({ color: PALETTE.accent, transparent: true, opacity: 0.25 });
+    for (let i = 0; i < 2; i++) {
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(30 + i * 10, 0.07, 6, 120), ringMat);
+      ring.rotation.x = Math.PI / 2 - 0.32 - i * 0.22;
+      group.add(ring);
+    }
+    const zone = new THREE.Mesh(
+      new THREE.TorusGeometry(36, 0.13, 8, 110),
+      new THREE.MeshBasicMaterial({ color: 0x2ee6b8, transparent: true, opacity: 0.7 })
+    );
+    zone.rotation.x = Math.PI / 2;
+    group.add(zone);
+    group.position.set(-280, 0, 0);
+    this.scene.add(group);
+    this.secondaryGroup = group;
+    this._buildTrajectory();
+  }
+
+  _buildTrajectory() {
+    if (this.trajectory) {
+      this.scene.remove(this.trajectory);
+      this.trajectory.geometry?.dispose();
+      this.trajectory.material?.dispose();
+      this.trajectory = null;
+    }
+    if (this.travelMarker) {
+      this.scene.remove(this.travelMarker);
+      this.travelMarker.geometry?.dispose();
+      this.travelMarker.material?.dispose();
+      this.travelMarker = null;
+    }
+    const from = new THREE.Vector3(0, BODY_RADIUS + 2, 0);
+    const to = (this.secondaryGroup ? this.secondaryGroup.position.clone() : new THREE.Vector3(-280, 0, 0))
+      .add(new THREE.Vector3(0, 22, 0));
+    const mid = from.clone().lerp(to, 0.5).add(new THREE.Vector3(0, 120, 0));
+    this.pathCurve = new THREE.QuadraticBezierCurve3(from, mid, to);
+    const geo = new THREE.BufferGeometry().setFromPoints(this.pathCurve.getPoints(90));
+    this.trajectory = new THREE.Line(geo, new THREE.LineBasicMaterial({
+      color: PALETTE.accent, transparent: true, opacity: 0.4
+    }));
+    this.scene.add(this.trajectory);
+    this.travelMarker = new THREE.Mesh(
+      new THREE.SphereGeometry(0.8, 12, 8),
+      new THREE.MeshBasicMaterial({ color: 0x2ee6b8 })
+    );
+    this.scene.add(this.travelMarker);
+  }
+
+  _updateTrajectory(sim) {
+    if (!this.pathCurve || !this.travelMarker) return;
+    let u = 0;
+    if (sim) {
+      if (sim.phase === 'ascent') u = clamp(sim.progress / 0.55, 0, 1) * 0.16;
+      else if (sim.phase === 'transfer') u = 0.5;
+      else if (sim.phase === 'descent') u = 0.82;
+      else if (sim.phase === 'return') u = 0.9;
+      else if (sim.phase === 'complete') u = sim.returned ? 1 : 0.9;
+    }
+    this.travelMarker.position.copy(this.pathCurve.getPointAt(clamp(u, 0, 1)));
+  }
+
+  _updateSatellite(sim, dt) {
+    if (!sim || !sim.satelliteDeployed) {
+      if (this.satelliteProp) {
+        disposeObject(this.satelliteProp);
+        this.satelliteProp = null;
+        this.satelliteDeploy = 0;
+      }
+      return;
+    }
+    if (!this.satelliteProp) {
+      this.satelliteProp = createSatellite();
+      this.satelliteProp.position.copy(this.rocketAnchor.position);
+      this.scene.add(this.satelliteProp);
+      this.satelliteDeploy = 0;
+    }
+    this.satelliteDeploy = Math.min(1, this.satelliteDeploy + dt * 0.55);
+    updateSatelliteDeploy(this.satelliteProp, this.satelliteDeploy);
+    const t = this.satelliteDeploy;
+    const a = this.rocketAnchor.position;
+    this.satelliteProp.position.set(
+      THREE.MathUtils.lerp(a.x, -280, t * 0.8),
+      THREE.MathUtils.lerp(a.y, 26, t * 0.8),
+      0
+    );
+    this.satelliteProp.rotation.y += dt * 0.5;
   }
 
   /** Place the camera at a preset immediately (reset, launch, world change). */
@@ -454,11 +581,14 @@ class FlightView {
 
   update(sim, dt = 0.016, warp = 1) {
     this.time += dt;
-    const targetKind = sim && sim.phase === 'descent' ? sim.mission.destination : 'earth';
+    const dest = sim?.mission?.destination || this.missionDest;
+    const targetKind = sim && sim.phase === 'descent' ? dest : 'earth';
     if (targetKind !== this.bodyKind) {
       this.setWorld(targetKind);
       this.snapCamera(this.cameraMode);
     }
+    const secondaryKind = targetKind === 'earth' ? dest : 'earth';
+    if (secondaryKind !== this.secondaryKind) this.setSecondary(secondaryKind);
 
     const h = this.rocket?.userData?.height || 18;
     const orbitAlt = Math.max(1000, sim ? sim.orbitAltitude : 100000);
@@ -466,6 +596,9 @@ class FlightView {
     if (sim) {
       if (sim.phase === 'descent') {
         visAlt = 0.3 + clamp(sim.altitude / Math.max(1, sim.descentStartAltitude), 0, 1) * 55;
+      } else if (sim.phase === 'return') {
+        const corridor = Math.max(1, sim.mission.milestones.returnCorridorKm) * 1000;
+        visAlt = 0.3 + clamp(sim.altitude / corridor, 0, 1) * 55;
       } else if (sim.phase === 'transfer') {
         visAlt = 80;
       } else if (sim.phase === 'complete') {
@@ -505,9 +638,42 @@ class FlightView {
       }
       this.lastFocus.copy(focus);
     }
+    this._updateTrajectory(sim);
+    this._updateSatellite(sim, dt);
+
+    // Failure: once per simulation, spawn the debris explosion.
+    if (sim && sim.isFinished && sim.status === 'failed' && this.lastExplosionSim !== sim) {
+      this.lastExplosionSim = sim;
+      this._explode(sim);
+    } else if (!sim || !sim.isFinished) {
+      this.lastExplosionSim = null;
+    }
+    updateExplosions(this.scene, dt);
+
     this.controls.update();
+    // Camera shake decays after an explosion; OrbitControls re-bases next frame.
+    if (this.shake > 0) {
+      const mag = this.shake * 1.8;
+      this.camera.position.x += (Math.random() - 0.5) * mag;
+      this.camera.position.y += (Math.random() - 0.5) * mag;
+      this.camera.position.z += (Math.random() - 0.5) * mag;
+      this.shake = Math.max(0, this.shake - dt * 1.8);
+    }
     if (this.stars) this.stars.rotation.y += dt * 0.0006;
+    if (this.secondaryGroup) this.secondaryGroup.rotation.y += dt * 0.002;
     this.renderer.render(this.scene, this.camera);
+  }
+
+  _explode(sim) {
+    const pos = this.rocket
+      ? this.rocket.localToWorld(new THREE.Vector3(0, 1.5, 0))
+      : this.rocketAnchor.position.clone();
+    const ground = sim.altitude < 5;
+    if (ground) pos.y = BODY_RADIUS + 0.4;
+    triggerExplosion(this.scene, pos, sim.outcome || '', { ground, gravity: 5 });
+    if (this.rocket) this.rocket.visible = false;
+    this.shake = 1;
+    playExplosion();
   }
 }
 
@@ -973,9 +1139,9 @@ function onChangeDesign(opts = {}) {
   if (state.runner) { state.runner.abort(); state.runner = null; }
   clearTimeout(rebuildTimer);
   const rebuild = () => {
-    if (vabView) vabView.setRocket(state.parts, state.engine);
+    if (vabView) vabView.setRocket(state.parts, state.engine, state.team);
     if (flightView && (!state.sim || !state.sim.isFlying)) {
-      flightView.setRocket(state.parts, state.engine, stats);
+      flightView.setRocket(state.parts, state.engine, stats, state.team);
       flightView.snapCamera(flightView.cameraMode);
     }
   };
@@ -988,13 +1154,22 @@ function onChangeDesign(opts = {}) {
 /* ================================================================ mission UI */
 function renderMissionUi() {
   const m = state.mission;
+  const type = MISSION_TYPES[m.missionType] || MISSION_TYPES.orbit;
   $('#missionName').textContent = m.name;
-  $('#missionGoal').textContent = GOALS[m.constraints.goal]?.short?.toUpperCase() || 'ORBIT';
+  $('#missionGoal').textContent = (type.short || GOALS[m.constraints.goal]?.short || 'Orbit').toUpperCase();
   $('#missionBudget').textContent = fmtMoney(m.constraints.maxBudget);
   $('#missionMass').textContent = `${m.constraints.maxMass} t`;
   $('#missionTarget').textContent = DESTINATIONS[m.destination]?.label || 'Custom';
   $('#missionOrbit').textContent = `${m.orbitAltitudeKm} km`;
   $('#missionPressure').textContent = `${m.pressure} kPa · g ${m.gravity}`;
+  if ($('#missionProfile')) $('#missionProfile').textContent = type.short || 'Orbit';
+  if ($('#missionDeployZone')) {
+    $('#missionDeployZone').textContent = m.missionType === 'satellite'
+      ? `${m.milestones.satelliteMinKm}–${m.milestones.satelliteMaxKm} km`
+      : m.missionType === 'return'
+        ? `Return ≤ ${m.milestones.returnCorridorKm} km`
+        : m.milestones.stageSeparationKm > 0 ? `Stage ≥ ${m.milestones.stageSeparationKm} km` : 'Standard';
+  }
   updateStatsUi();
 }
 
@@ -1065,13 +1240,15 @@ function closeDrawers() {
 function ensureFlightView() {
   if (flightView) return flightView;
   flightView = new FlightView($('#flightCanvas'));
-  flightView.setRocket(state.parts, state.engine, state.stats);
+  flightView.setRocket(state.parts, state.engine, state.stats, state.team);
+  flightView.setDestination(state.mission.destination);
   return flightView;
 }
 
 function prepareFlightScene() {
   ensureFlightView();
-  flightView.setRocket(state.parts, state.engine, state.stats);
+  flightView.setRocket(state.parts, state.engine, state.stats, state.team);
+  flightView.setDestination(state.mission.destination);
   flightView.setWorld('earth');
   flightView.rocketAnchor.position.set(0, BODY_RADIUS + 0.45, 0);
   flightView.rocket.rotation.set(0, Math.PI * 0.1, 0);
@@ -1081,6 +1258,8 @@ function prepareFlightScene() {
   state.resultShown = false;
   lastLogKey = '';
   $('#resultOverlay').classList.add('is-hidden');
+  $('#failureBanner')?.classList.add('is-hidden');
+  clearExplosions(flightView?.scene);
   updateHud();
   $('#flightLog').innerHTML = '<div class="entry"><span class="t">T+00:00</span><span>Awaiting launch command. Verify the stack in the VAB, then launch.</span></div>';
 }
@@ -1096,7 +1275,8 @@ function startFlight() {
   if (state.mode !== 'launch') setMode('launch', { keepScene: true });
   ensureFlightView();
 
-  flightView.setRocket(state.parts, state.engine, stats);
+  flightView.setRocket(state.parts, state.engine, stats, state.team);
+  flightView.setDestination(state.mission.destination);
   flightView.setWorld('earth');
   flightView.rocketAnchor.position.set(0, BODY_RADIUS + 0.45, 0);
   flightView.rocket.rotation.set(0, Math.PI * 0.1, 0);
@@ -1114,6 +1294,8 @@ function startFlight() {
   state.lastScore = null;
   lastLogKey = '';
   $('#resultOverlay').classList.add('is-hidden');
+  $('#failureBanner')?.classList.add('is-hidden');
+  clearExplosions(flightView.scene);
 
   runner.start();
   sim.launch();
@@ -1146,6 +1328,11 @@ function onFlightFinished() {
   $('#resultTime').textContent = fmtClock(score.flightTime);
   $('#resultOutcome').textContent = sim.outcome || 'Telemetry closed.';
   $('#resultOverlay').classList.remove('is-hidden');
+  const banner = $('#failureBanner');
+  if (banner) {
+    banner.classList.toggle('is-hidden', ok);
+    if (!ok) $('#failureReason').textContent = sim.outcome || 'Unknown anomaly.';
+  }
   refreshIcons();
   updateHud();
 }
@@ -1155,6 +1342,7 @@ function resetFlight() {
   state.sim = null;
   state.resultShown = false;
   $('#resultOverlay').classList.add('is-hidden');
+  $('#failureBanner')?.classList.add('is-hidden');
   prepareFlightScene();
   updateHud();
 }
@@ -1206,6 +1394,29 @@ function updateHud() {
       ).join('');
     }
   }
+
+  renderChecklist(sim);
+}
+
+/** Live milestone checklist shared by the flight HUD and the judge arena. */
+function renderChecklist(sim) {
+  const el = $('#missionChecklist');
+  if (!el) return;
+  if (!sim) {
+    el.innerHTML = '';
+    el.dataset.key = '';
+    return;
+  }
+  const key = sim.checklist.map((i) => (i.done ? '1' : '0')).join('');
+  if (key === el.dataset.key) return;
+  el.dataset.key = key;
+  const done = sim.checklist.filter((i) => i.done).length;
+  el.innerHTML = `<div class="mc-head"><span>Mission milestones</span><b>${done}/${sim.checklist.length}</b></div>` +
+    sim.checklist.map((i) => `
+      <div class="mc-item ${i.done ? 'done' : ''}">
+        <span class="st">${i.done ? '✓' : '○'}</span>
+        <span>${escapeHtml(i.label)}</span>
+      </div>`).join('');
 }
 
 /* ================================================================= flight loop */
@@ -1313,10 +1524,25 @@ async function importMissionFile(file) {
 
 /* ==================================================================== boot */
 function bindEvents() {
+  const muteBtn = $('#muteBtn');
+  if (muteBtn) {
+    const paintMute = () => {
+      muteBtn.innerHTML = `<i data-lucide="${isMuted() ? 'volume-x' : 'volume-2'}"></i>`;
+      muteBtn.classList.toggle('muted', isMuted());
+      refreshIcons();
+    };
+    muteBtn.addEventListener('click', () => { toggleMuted(); paintMute(); });
+    paintMute();
+  }
+  $('#failureClose')?.addEventListener('click', () => $('#failureBanner').classList.add('is-hidden'));
+
   $('#teamName').value = state.team;
   $('#teamName').addEventListener('input', (e) => {
     state.team = e.target.value;
     localStorage.setItem('of.team', state.team);
+    // Live 3D hull decal: repaint the canvas texture without rebuilding meshes.
+    updateTeamDecal(vabView?.rocket, state.team);
+    updateTeamDecal(flightView?.rocket, state.team);
   });
 
   $$('.mode-tab').forEach((tab) => tab.addEventListener('click', () => setMode(tab.dataset.mode)));

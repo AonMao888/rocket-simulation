@@ -65,6 +65,26 @@ export const PART_DEFS = {
   legs: {
     label: 'Landing Legs', short: 'Land', mass: 210, cost: 2800, height: 1.0,
     radius: 1.5, dragArea: 0.9, icon: 'move', description: 'Safe touchdowns up to 5 m/s instead of 2.5 m/s.'
+  },
+  satellite: {
+    label: 'Satellite Payload', short: 'Sat', mass: 420, cost: 18000, height: 1.4,
+    radius: 0.7, dragArea: 0.5, icon: 'satellite',
+    description: 'Deployable satellite with folding solar panels. Deploy it inside the target orbit zone.'
+  },
+  fairing: {
+    label: 'Payload Fairing', short: 'Aero', mass: 260, cost: 2200, height: 2.6,
+    radius: 1.05, dragArea: 0.5, icon: 'shield',
+    description: 'Protective shell around the payload during ascent.'
+  },
+  heatshield: {
+    label: 'Heat Shield', short: 'Thermal', mass: 320, cost: 3600, height: 0.5,
+    radius: 1.2, dragArea: 0.8, icon: 'shield-check',
+    description: 'Required to survive an Earth re-entry on return missions.'
+  },
+  parachute: {
+    label: 'Parachute', short: 'Recovery', mass: 140, cost: 2400, height: 0.8,
+    radius: 0.8, dragArea: 0.6, icon: 'parachute',
+    description: 'Slows the capsule for a safe Earth touchdown.'
   }
 };
 
@@ -84,6 +104,15 @@ export const GOALS = {
   roundtrip:{ label: 'Round-Trip to Earth',    short: 'Round Trip' }
 };
 
+/* Advanced mission profiles. Each one maps onto a legacy goal so older
+   submissions and rooms keep working. */
+export const MISSION_TYPES = {
+  orbit:     { label: 'Orbit Insertion',            short: 'Orbit',     goal: 'orbit' },
+  satellite: { label: 'Satellite Deployment',       short: 'Satellite', goal: 'orbit' },
+  landing:   { label: 'Planetary Landing',          short: 'Landing',   goal: 'landing' },
+  return:    { label: 'Round-Trip Return to Earth', short: 'Return',    goal: 'roundtrip' }
+};
+
 /* -------------------------------------------------------------- defaults */
 export const DEFAULT_MISSION = {
   schema: 'orbital-forge/mission/v1',
@@ -98,6 +127,14 @@ export const DEFAULT_MISSION = {
   transferDeltaV: 1200,
   launchGravity: 9.81,
   launchPressure: 101.325,
+  missionType: 'orbit',
+  returnToEarth: false,
+  milestones: {
+    stageSeparationKm: 0,
+    satelliteMinKm: 75,
+    satelliteMaxKm: 125,
+    returnCorridorKm: 120
+  },
   constraints: {
     maxBudget: 2500000,
     maxMass: 60,
@@ -148,6 +185,34 @@ export function normalizeMission(raw = {}) {
   m.constraints.maxMass = finite(m.constraints.maxMass, 60, 0.5, 100000);
   m.constraints.maxTouchdownSpeed = finite(m.constraints.maxTouchdownSpeed, 5, 0.2, 50);
   m.constraints.goal = GOALS[m.constraints.goal] ? m.constraints.goal : 'orbit';
+
+  // Advanced mission profile. An explicit legacy goal wins over a stale type
+  // (except that an orbit goal never downgrades a satellite room).
+  let missionType = MISSION_TYPES[raw.missionType] ? raw.missionType : null;
+  const rawGoal = raw.constraints?.goal;
+  if (rawGoal && GOALS[rawGoal]) {
+    const mapped = rawGoal === 'roundtrip' ? 'return' : rawGoal === 'landing' ? 'landing' : 'orbit';
+    if (mapped !== 'orbit' && missionType !== mapped) missionType = mapped;
+    if (mapped === 'orbit' && (!missionType || missionType === 'orbit')) missionType = 'orbit';
+  }
+  if (!missionType) missionType = 'orbit';
+  m.missionType = missionType;
+  m.constraints.goal = MISSION_TYPES[missionType].goal;
+  m.returnToEarth = raw.returnToEarth != null ? !!raw.returnToEarth : missionType === 'return';
+
+  const ms = raw.milestones || {};
+  m.milestones = {
+    stageSeparationKm: finite(ms.stageSeparationKm, 0, 0, 5000),
+    satelliteMinKm: finite(ms.satelliteMinKm, Math.max(10, m.orbitAltitudeKm - 25), 0, 5000),
+    satelliteMaxKm: finite(ms.satelliteMaxKm, m.orbitAltitudeKm + 25, 0, 5000),
+    returnCorridorKm: finite(ms.returnCorridorKm, 120, 10, 5000)
+  };
+  if (m.milestones.satelliteMaxKm < m.milestones.satelliteMinKm) {
+    const lo = m.milestones.satelliteMaxKm;
+    m.milestones.satelliteMaxKm = m.milestones.satelliteMinKm;
+    m.milestones.satelliteMinKm = lo;
+  }
+
   m.name = String(m.name || 'Untitled Mission').slice(0, 60);
   m.author = String(m.author || 'Mission Control').slice(0, 40);
   m.id = String(m.id || `mission-${Date.now().toString(36)}`).slice(0, 80);
@@ -215,6 +280,9 @@ export function buildRocketStats(parts, engineCfg, mission = DEFAULT_MISSION) {
   let maxRadius = 0.4;
   let legCount = 0;
   let podCount = 0;
+  let satelliteCount = 0;
+  let heatShieldCount = 0;
+  let parachuteCount = 0;
 
   const stages = groups.map((group, index) => {
     let dryMass = 0;
@@ -223,6 +291,9 @@ export function buildRocketStats(parts, engineCfg, mission = DEFAULT_MISSION) {
     let tanks = 0;
     let legs = 0;
     let pods = 0;
+    let satellites = 0;
+    let heatShields = 0;
+    let parachutes = 0;
     let stageHeight = 0;
     let radius = 0.4;
 
@@ -241,6 +312,9 @@ export function buildRocketStats(parts, engineCfg, mission = DEFAULT_MISSION) {
         if (part.type === 'tank') tanks += 1;
         if (part.type === 'legs') legs += 1;
         if (part.type === 'pod') pods += 1;
+        if (part.type === 'satellite') satellites += 1;
+        if (part.type === 'heatshield') heatShields += 1;
+        if (part.type === 'parachute') parachutes += 1;
       }
     }
 
@@ -258,9 +332,12 @@ export function buildRocketStats(parts, engineCfg, mission = DEFAULT_MISSION) {
     maxRadius = Math.max(maxRadius, radius);
     legCount += legs;
     podCount += pods;
+    satelliteCount += satellites;
+    heatShieldCount += heatShields;
+    parachuteCount += parachutes;
 
     return {
-      index, group, engines, tanks, legs,
+      index, group, engines, tanks, legs, pods, satellites, heatShields, parachutes,
       dryMass, cost, propellant, thrustSl, thrustVac,
       ispSl: perf.ispSl, ispVac: perf.ispVac, flow,
       height: stageHeight, radius
@@ -336,8 +413,14 @@ export function buildRocketStats(parts, engineCfg, mission = DEFAULT_MISSION) {
   if (totalDeltaV < requiredDeltaV && totalDeltaV > 0) warnings.push(`Δv ${deltaVkm.toFixed(2)} km/s is below the ~${(requiredDeltaV / 1000).toFixed(1)} km/s mission requirement.`);
   if (!stages.some(s => s.engines > 0)) warnings.push('No powered stage detected.');
 
+  const missionType = mission?.missionType || DEFAULT_MISSION.missionType;
+  if (missionType === 'satellite' && !satelliteCount) warnings.push('Satellite mission requires a Satellite Payload part.');
+  if ((missionType === 'return' || mission?.returnToEarth) && !heatShieldCount) warnings.push('Return mission needs a Heat Shield for Earth re-entry.');
+  if ((missionType === 'return' || mission?.returnToEarth) && !parachuteCount) warnings.push('Return mission needs a Parachute for a safe splashdown.');
+
   return {
     stages, perf,
+    satelliteCount, heatShieldCount, parachuteCount,
     totalMass, wetMassT, dryMass: totalDry, propellantMass: totalProp,
     centerOfMass, centerOfMassDry, centerOfMassPct,
     totalCost, height, radius: maxRadius,
@@ -360,7 +443,7 @@ export function estimateMissionDeltaV(mission = DEFAULT_MISSION) {
 }
 
 /* ============================================================ FLIGHT SIM */
-const MISSION_TIMEOUT = 1500; // sim seconds
+const MISSION_TIMEOUT = 2400; // sim seconds (return missions re-enter after the landing)
 
 export class FlightSim {
   constructor(missionLike, stats) {
@@ -386,8 +469,33 @@ export class FlightSim {
     this.currentStage = 0;
     this.legsDeployed = false;
 
+    /* ------------------------- advanced mission state ------------------- */
+    this.missionType = this.mission.missionType;
+    this.satelliteDeployed = false;
+    this.satelliteInZone = false;
+    this.heatShieldDeployed = false;
+    this.chuteDeployed = false;
+    this.headingMode = 'target';
+    this.stageSeparated = false;
+    this.stageSeparationKm = null;
+    this.orbitHandled = false;
+    this.burnedUp = false;
+    this.returned = false;
+
+    /* ------------------------- failure physics state ------------------- */
+    this.failureKind = null;      // pad | maxq | engine | staging | reentry | crash | stranded
+    this.failureReason = '';
+    this.padBurnTime = 0;
+    this.engineHeat = 0;          // 0…1, sustained-throttle thermal load
+    this.hullTemp = 0;            // 0…1, re-entry thermal load
+    this.lastPitch = 0;
+    this.fuelEmptyTime = 0;
+    this.qLimit = 110000;         // Pa structural limit at Max-Q
+    this.ignited = false;
+    this.heatShieldAtPod = this._podHeatShield();
+
     this.status = 'ready';      // ready | flying | success | failed
-    this.phase = 'prelaunch';   // prelaunch | ascent | transfer | descent | complete
+    this.phase = 'prelaunch';   // prelaunch | ascent | transfer | descent | return | complete
     this.t = 0;
     this.altitude = 0;
     this.vel = 0;
@@ -406,7 +514,86 @@ export class FlightSim {
     this.outcome = null;
     this.progress = 0;
     this.orbitReached = false;
+    this.checklist = this._buildChecklist();
     this.log('Flight computer online. Vehicle is go for launch.', 'info');
+  }
+
+  /* ------------------------------------------------------- milestones */
+  _buildChecklist() {
+    const m = this.mission;
+    const ms = m.milestones;
+    const items = [];
+    items.push({ id: 'liftoff', label: 'Liftoff', done: false });
+    if (ms.stageSeparationKm > 0 && this.stats.stages.length > 1) {
+      items.push({ id: 'staging', label: `Stage separation ≥ ${ms.stageSeparationKm} km`, done: false });
+    }
+    items.push({
+      id: 'orbit',
+      label: m.missionType === 'satellite' ? 'Entered deployment orbit' : 'Entered target orbit',
+      done: false
+    });
+    if (m.missionType === 'satellite' || this.stats.satelliteCount > 0) {
+      items.push({ id: 'satellite', label: `Satellite deployed (${ms.satelliteMinKm}–${ms.satelliteMaxKm} km)`, done: false });
+    }
+    if (m.constraints.goal !== 'orbit') items.push({ id: 'landing', label: 'Safe landing', done: false });
+    if (m.returnToEarth) {
+      items.push({ id: 'corridor', label: `Earth re-entry corridor ≤ ${ms.returnCorridorKm} km`, done: false });
+      items.push({ id: 'returned', label: 'Returned to Earth', done: false });
+    }
+    return items;
+  }
+
+  markMilestone(id, detail = '') {
+    const item = this.checklist.find((x) => x.id === id);
+    if (!item || item.done) return false;
+    item.done = true;
+    item.t = this.t;
+    if (detail) item.detail = detail;
+    this.log(`Milestone: ${item.label}${detail ? ` (${detail})` : ''}`, 'ok');
+    return true;
+  }
+
+  get milestoneRatio() {
+    if (!this.checklist.length) return 0;
+    return this.checklist.filter((x) => x.done).length / this.checklist.length;
+  }
+
+  isInSatelliteZone() {
+    const ms = this.mission.milestones;
+    const km = this.altitude / 1000;
+    return km >= ms.satelliteMinKm && km <= ms.satelliteMaxKm;
+  }
+
+  get inTargetOrbit() { return this.isInSatelliteZone(); }
+
+  /* ------------------------------------------------ failure helpers */
+  _allParts() {
+    return this.stats.stages.flatMap((s) => s.group || []);
+  }
+
+  /** True when a heat shield sits directly under the command pod. */
+  _podHeatShield() {
+    const all = this._allParts();
+    const pod = all.findIndex((p) => p.type === 'pod');
+    return pod > 0 && all[pod - 1]?.type === 'heatshield';
+  }
+
+  /** True when an engine of the current stack is mounted above a fairing. */
+  _engineEnclosedByFairing() {
+    const all = this.stats.stages.slice(this.currentStage).flatMap((s) => s.group || []);
+    const fairing = all.findIndex((p) => p.type === 'fairing');
+    if (fairing < 0) return false;
+    return all.some((p, i) => p.type === 'engine' && i > fairing);
+  }
+
+  _igniteCheck() {
+    if (this.ignited) return false;
+    this.ignited = true;
+    if (this._engineEnclosedByFairing()) {
+      this.fail('Staging ignition explosion: an engine ignited while enclosed by an un-jettisoned fairing.', 'staging');
+      return true;
+    }
+    return false;
   }
 
   /* ----------------------------------------------------------- accessors */
@@ -446,6 +633,18 @@ export class FlightSim {
     return 0;
   }
 
+  get distanceToEarthKm() {
+    const d = this.mission.distanceKm;
+    if (this.phase === 'prelaunch' || this.phase === 'ascent') return 0;
+    if (this.phase === 'transfer') return d * 0.5;
+    if (this.phase === 'descent') return d;
+    if (this.phase === 'return') {
+      const corridor = Math.max(1, this.mission.milestones.returnCorridorKm * 1000);
+      return d * clamp(this.altitude / corridor, 0, 1) * 0.2;
+    }
+    return this.returned ? 0 : d;
+  }
+
   get sensorValues() {
     return {
       altitude: this.altitude,
@@ -454,8 +653,12 @@ export class FlightSim {
       distance: this.distanceToTargetKm,
       gravity: this.gravity,
       pressure: this.ambientPressure,
-      phase: { prelaunch: 0, ascent: 1, transfer: 2, descent: 3, complete: 4 }[this.phase] ?? 0,
-      speed: this.speed
+      phase: { prelaunch: 0, ascent: 1, transfer: 2, descent: 3, return: 4, complete: 5 }[this.phase] ?? 0,
+      speed: this.speed,
+      distEarth: this.distanceToEarthKm,
+      distTarget: this.distanceToTargetKm,
+      orbitalAlt: this.altitude / 1000,
+      inTargetOrbit: this.inTargetOrbit ? 1 : 0
     };
   }
 
@@ -470,6 +673,7 @@ export class FlightSim {
     this.phase = 'ascent';
     this.t = 0;
     this.log('Ignition sequence start. All engines nominal.', 'ok');
+    this._igniteCheck();
   }
 
   /* --------------------------------------------------------------- step */
@@ -487,6 +691,15 @@ export class FlightSim {
     /* ---------- transfer coast ---------- */
     if (this.phase === 'transfer') {
       this.transferTimer -= dt;
+      if (this.remainingFuel <= 0.01) {
+        this.fuelEmptyTime += dt;
+        if (this.fuelEmptyTime > 2) {
+          this.fail('Mission Failed: Stranded in orbit — no propellant for the return or descent burn.', 'stranded');
+          return;
+        }
+      } else {
+        this.fuelEmptyTime = 0;
+      }
       if (this.transferTimer <= 0) this.beginDescent();
       return;
     }
@@ -517,6 +730,17 @@ export class FlightSim {
       this.autoStage();
     }
 
+    /* ---------- engine thermal load ---------- */
+    if (stage && stage.engines > 0 && hasFuel && this.throttle >= 99) {
+      this.engineHeat = Math.min(1, this.engineHeat + dt / 110);
+      if (this.engineHeat >= 1) {
+        this.fail('Engine overheating: sustained 100% throttle melted the chamber. Throttle down or stage before the thermal limit.', 'engine');
+        return;
+      }
+    } else {
+      this.engineHeat = Math.max(0, this.engineHeat - dt * 0.02);
+    }
+
     /* ---------- environment ---------- */
     const g = this.gravity;
     const pressure = this.ambientPressure;
@@ -524,12 +748,30 @@ export class FlightSim {
     const speed = this.speed;
     const area = this.stats.crossArea;
     const cd = 0.44 + (this.legsDeployed ? 0.12 : 0);
-    const dragN = 0.5 * rho * speed * speed * cd * area;
+    // The recovery canopy only bites in the thick lower atmosphere; above
+    // that the heat shield handles the ballistic re-entry.
+    const chuteDragN = this.chuteDeployed && this.altitude < 4000
+      ? 0.5 * rho * speed * speed * 1.45 * 1400 : 0;
+    const dragN = 0.5 * rho * speed * speed * cd * area + chuteDragN;
     const dragAcc = dragN / Math.max(this.mass, 1);
     const vHatY = speed > 0.001 ? this.vel / speed : 0;
     const vHatX = speed > 0.001 ? this.hvel / speed : 0;
     const q = 0.5 * rho * speed * speed;
     this.maxQ = Math.max(this.maxQ, q);
+
+    /* ---------- Max-Q structural limits ---------- */
+    if (this.phase === 'ascent') {
+      if (q > this.qLimit) {
+        this.fail(`Aerodynamic structural failure: dynamic pressure ${(q / 1000).toFixed(0)} kPa exceeded the ${(this.qLimit / 1000).toFixed(0)} kPa limit at ${(this.altitude / 1000).toFixed(0)} km.`, 'maxq');
+        return;
+      }
+      const pitchDelta = Math.abs(this.pitch - this.lastPitch);
+      if (pitchDelta > 35 && speed > 340 && q > 2000) {
+        this.fail(`Structural breakup: a sudden ${pitchDelta.toFixed(0)}° pitch change at ${Math.round(speed)} m/s tore the vehicle apart at Max-Q.`, 'maxq');
+        return;
+      }
+    }
+    this.lastPitch = this.pitch;
 
     /* ---------- integrate ---------- */
     const pitchRad = clamp(this.pitch, -20, 90) * Math.PI / 180;
@@ -544,31 +786,68 @@ export class FlightSim {
 
     this.maxAltitude = Math.max(this.maxAltitude, this.altitude);
     this.maxSpeed = Math.max(this.maxSpeed, this.speed);
+    if (this.altitude > 10) this.markMilestone('liftoff');
 
     /* ---------- ground contact ---------- */
     if (this.altitude <= 0) {
       this.altitude = 0;
       if (this.phase === 'ascent') {
-        if (this.t < 2.5 && this.vel <= 0) {
-          this.fail('Vehicle settled on the pad — TWR is too low to lift off.');
+        if (this.stats.twr < 1 && this.throttle > 0 && this.vel <= 1) {
+          this.padBurnTime += dt;
+          if (this.padBurnTime > 3) {
+            this.fail('Launchpad tip-over: TWR below 1.0. The vehicle toppled over and exploded on the pad.', 'pad');
+          }
+        } else if (this.t < 2.5 && this.vel <= 0) {
+          this.fail('Vehicle settled on the pad — TWR is too low to lift off.', 'pad');
         } else if (this.vel < -1) {
-          this.fail(`Vehicle fell back to the launch site at ${Math.abs(this.vel).toFixed(1)} m/s.`);
+          this.fail(`Vehicle impacted the launch site at ${Math.abs(this.vel).toFixed(1)} m/s.`, 'crash');
         }
       } else if (this.phase === 'descent') {
         this.handleTouchdown(Math.abs(this.vel), Math.abs(this.hvel));
+      } else if (this.phase === 'return') {
+        this.handleEarthReturn(Math.abs(this.vel), Math.abs(this.hvel));
       }
     }
 
     /* ---------- orbit insertion ---------- */
-    if (this.phase === 'ascent' && this.altitude >= this.orbitAltitude) {
+    if (this.phase === 'ascent' && this.altitude >= this.orbitAltitude && !this.orbitHandled) {
+      this.orbitHandled = true;
       this.orbitReached = true;
-      this.progress = 0.55;
-      const goal = this.mission.constraints.goal;
-      if (goal === 'orbit') {
+      this.progress = Math.max(this.progress, 0.55);
+      this.markMilestone('orbit', `${(this.altitude / 1000).toFixed(0)} km`);
+      if (this.missionType === 'satellite') {
+        this.log('Deployment orbit reached. Deploy the satellite payload.', 'info');
+      } else if (this.mission.constraints.goal === 'orbit') {
         this.succeed(`Target orbit reached at ${this.mission.orbitAltitudeKm} km. Payload is on station.`);
       } else {
         this.beginTransfer();
       }
+    }
+
+    /* ---------- re-entry heating ---------- */
+    if (this.phase === 'return' && !this.isFinished) {
+      const shielded = this.heatShieldDeployed || this.heatShieldAtPod;
+      if (pressure > 0.02 && this.speed > 1500) {
+        this.hullTemp = Math.min(1, this.hullTemp + dt * (shielded ? 0.008 : 0.4));
+        if (this.hullTemp >= 1) {
+          this.burnedUp = true;
+          this.fail(shielded
+            ? 'Thermal burn-up: the heat shield could not shed the re-entry load.'
+            : 'Thermal burn-up during Earth re-entry at high velocity — install a Heat Shield under the pod and deploy it.', 'reentry');
+        }
+      } else if (this.speed < 800) {
+        this.hullTemp = Math.max(0, this.hullTemp - dt * 0.05);
+      }
+    }
+
+    /* ---------- stranded in space ---------- */
+    if (!this.isFinished && this.remainingFuel <= 0.01) {
+      this.fuelEmptyTime += dt;
+      if (this.phase === 'transfer' && this.fuelEmptyTime > 2) {
+        this.fail('Mission Failed: Stranded in orbit — no propellant for the return or descent burn.', 'stranded');
+      }
+    } else {
+      this.fuelEmptyTime = 0;
     }
 
     if (!this.isFinished) {
@@ -585,8 +864,23 @@ export class FlightSim {
     this.stageFuel[this.currentStage] = 0;
     this.currentStage += 1;
     this.throttle = clamp(this.throttle, 0, 100);
+    this.engineHeat = 0;
+    if (this._engineEnclosedByFairing()) {
+      this.fail('Staging ignition explosion: the upper-stage engine ignited inside the interstage/fairing before decoupling.', 'staging');
+      return false;
+    }
     this.log(`Stage separation confirmed. Stage ${this.currentStage + 1} is active.`, 'ok');
     this.progress = Math.max(this.progress, 0.3);
+
+    const altKm = this.altitude / 1000;
+    this.stageSeparated = true;
+    this.stageSeparationKm = altKm;
+    const required = this.mission.milestones.stageSeparationKm;
+    if (required > 0 && altKm < required) {
+      this.log(`Stage separated at ${altKm.toFixed(1)} km — below the ${required} km milestone.`, 'warn');
+    } else {
+      this.markMilestone('staging', `${altKm.toFixed(1)} km`);
+    }
     return true;
   }
 
@@ -606,6 +900,80 @@ export class FlightSim {
       left -= take;
     }
     this.fuelUsed += amount - left;
+  }
+
+  /* ------------------------------------------------ payload & recovery */
+  deploySatellite() {
+    if (this.satelliteDeployed) { this.log('Satellite already deployed.', 'warn'); return; }
+    if (!this.stats.satelliteCount) { this.log('No satellite payload installed on this vehicle.', 'warn'); return; }
+    this.satelliteDeployed = true;
+    this.satelliteInZone = this.isInSatelliteZone();
+    if (this.satelliteInZone) {
+      this.markMilestone('satellite', `${(this.altitude / 1000).toFixed(0)} km`);
+      this.succeed(`Satellite deployed in the target orbit at ${(this.altitude / 1000).toFixed(0)} km.`);
+    } else {
+      const ms = this.mission.milestones;
+      this.log(`Satellite deployed at ${(this.altitude / 1000).toFixed(0)} km — outside the ${ms.satelliteMinKm}–${ms.satelliteMaxKm} km deployment zone.`, 'warn');
+    }
+  }
+
+  deployRecovery() {
+    this.heatShieldDeployed = this.stats.heatShieldCount > 0;
+    this.chuteDeployed = this.stats.parachuteCount > 0;
+    if (!this.heatShieldDeployed) this.log('No heat shield installed — the capsule cannot survive re-entry.', 'warn');
+    if (!this.chuteDeployed) this.log('No parachute installed.', 'warn');
+    this.log(`Recovery: heat shield ${this.heatShieldDeployed ? 'armed' : 'unavailable'}, parachute ${this.chuteDeployed ? 'deployed' : 'unavailable'}.`, 'ok');
+  }
+
+  setHeading(mode) {
+    this.headingMode = mode === 'earth' ? 'earth' : 'target';
+    const label = this.headingMode === 'earth' ? 'Earth' : this.targetBody.label;
+    this.log(`Guidance heading set toward ${label}.`, 'info');
+  }
+
+  /* ------------------------------------------------ return to Earth */
+  beginReturn() {
+    const dv = this.mission.transferDeltaV + 900;
+    const isp = this.stage?.ispVac || this.stats.ispVac || 320;
+    const m0 = this.mass;
+    const fuelNeeded = m0 * (1 - Math.exp(-dv / (isp * G0)));
+    if (this.remainingFuel < fuelNeeded) {
+      this.fail(`Landed safely, but not enough propellant for the ${Math.round(dv)} m/s return burn.`, 'stranded');
+      return;
+    }
+    this.consumeFuel(fuelNeeded);
+    this.phase = 'return';
+    this.altitude = this.mission.milestones.returnCorridorKm * 1000;
+    this.vel = -1200;
+    if (this.heatShieldAtPod) this.heatShieldDeployed = true;
+    this.hvel = 0;
+    this.downrange = 0;
+    this.pitch = 0;
+    this.progress = 0.88;
+    this.markMilestone('corridor');
+    this.log(`Earth return burn complete (−${Math.round(dv)} m/s Δv). Re-entry corridor entered.`, 'ok');
+    this.log('Deploy the heat shield / parachute before touchdown!', 'warn');
+  }
+
+  handleEarthReturn(vSpeed, hSpeed) {
+    this.touchdownSpeed = vSpeed;
+    if (!this.heatShieldDeployed && !this.heatShieldAtPod) {
+      this.burnedUp = true;
+      this.fail(`Vehicle burned up during Earth re-entry at ${vSpeed.toFixed(0)} m/s (no heat shield deployed).`, 'reentry');
+      return;
+    }
+    if (!this.chuteDeployed) {
+      this.fail(`Crash landing: impact at ${vSpeed.toFixed(1)} m/s — the parachute was not deployed.`, 'crash');
+      return;
+    }
+    const limit = Math.max(this.mission.constraints.maxTouchdownSpeed, 8);
+    if (vSpeed > limit || hSpeed > 8) {
+      this.fail(`Crash landing: hard splashdown at ${vSpeed.toFixed(1)} m/s (limit ${limit} m/s).`, 'crash');
+      return;
+    }
+    this.returned = true;
+    this.markMilestone('returned', `${vSpeed.toFixed(1)} m/s`);
+    this.succeed(`Returned to Earth and splashed down safely at ${vSpeed.toFixed(1)} m/s.`);
   }
 
   beginTransfer() {
@@ -642,22 +1010,14 @@ export class FlightSim {
     const limit = this.mission.constraints.maxTouchdownSpeed;
     const safe = vSpeed <= (this.legsDeployed ? limit : Math.min(2.5, limit)) && hSpeed < 6;
     if (!safe) {
-      this.fail(`Lithobraking at ${vSpeed.toFixed(1)} m/s (limit ${limit} m/s).`);
+      this.fail(`Crash landing: hard impact at ${vSpeed.toFixed(1)} m/s (limit ${limit} m/s). Deploy landing legs or increase retro-thrust.`, 'crash');
       this.log('Touchdown crush core triggered — payload lost.', 'bad');
       return;
     }
     this.log(`Touchdown at ${vSpeed.toFixed(1)} m/s. Gear nominal.`, 'ok');
-    const goal = this.mission.constraints.goal;
-    if (goal === 'roundtrip') {
-      const isp = this.stage?.ispVac || this.stats.ispVac || 320;
-      const returnDv = this.mission.transferDeltaV + 900;
-      const reserve = this.mass * (1 - Math.exp(-returnDv / (isp * G0)));
-      if (this.remainingFuel >= reserve) {
-        this.consumeFuel(reserve);
-        this.succeed(`Landed and returned to Earth. Return leg Δv ${Math.round(returnDv)} m/s reserved and flown.`);
-      } else {
-        this.fail('Safe landing, but not enough propellant reserved for the return to Earth.');
-      }
+    this.markMilestone('landing', `${vSpeed.toFixed(1)} m/s`);
+    if (this.mission.returnToEarth || this.mission.constraints.goal === 'roundtrip') {
+      this.beginReturn();
       return;
     }
     this.succeed(`Safe touchdown on ${this.targetBody.label} at ${vSpeed.toFixed(1)} m/s.`);
@@ -673,12 +1033,14 @@ export class FlightSim {
     this.log(msg, 'ok');
   }
 
-  fail(msg) {
+  fail(msg, kind = null) {
     if (this.isFinished) return;
     this.status = 'failed';
     this.phase = 'complete';
     this.throttle = 0;
     this.outcome = msg;
+    this.failureKind = kind;
+    this.failureReason = msg;
     this.log(msg, 'bad');
   }
 
@@ -688,39 +1050,65 @@ export class FlightSim {
     else if (this.phase === 'transfer') this.progress = 0.62;
     else if (this.phase === 'descent') {
       const done = 1 - clamp(this.altitude / this.descentStartAltitude, 0, 1);
-      this.progress = 0.72 + done * 0.27;
+      this.progress = 0.72 + done * 0.16;
+    } else if (this.phase === 'return') {
+      const corridor = Math.max(1, this.mission.milestones.returnCorridorKm * 1000);
+      this.progress = 0.88 + clamp(1 - this.altitude / corridor, 0, 1) * 0.11;
     }
   }
 }
 
 /* ================================================================ SCORE */
+export const FAILURE_LABELS = {
+  pad: 'Pad Tip-Over',
+  maxq: 'Structural Breakup',
+  engine: 'Engine Overheat',
+  staging: 'Staging Ignition',
+  reentry: 'Re-Entry Burn-Up',
+  crash: 'Crash Landing',
+  stranded: 'Stranded in Orbit'
+};
+
 export function computeScore(sim, stats, missionLike) {
   const mission = normalizeMission(missionLike);
   const success = sim.status === 'success';
   const progress = clamp(sim.progress || 0, 0, 1);
-  const completion = success ? 100 : progress * 65;
-  const fuel = sim.fuelPct;
-  const budget = mission.constraints.maxBudget;
-  const massLimit = mission.constraints.maxMass;
   const maxTd = mission.constraints.maxTouchdownSpeed;
-  const landed = sim.phase === 'complete' && sim.touchdownSpeed > 0 && sim.status !== 'failed';
-  const touchdownScore = landed ? clamp(1 - sim.touchdownSpeed / (maxTd * 2), 0, 1) * 120 : 0;
-  const budgetScore = clamp(1 - stats.totalCost / budget, 0, 1) * 80;
-  const massScore = clamp(1 - stats.wetMassT / massLimit, 0, 1) * 50;
-  const timeScore = sim.t > 0 ? clamp(1 - sim.t / 600, 0, 1) * 30 : 0;
+  const budget = mission.constraints.maxBudget;
 
-  // completion dominates (max 500), then fuel (max 220).
-  const total = completion * 5 + fuel * 2.2 + touchdownScore + budgetScore + massScore + timeScore;
+  // 500 objectives + 200 milestone accuracy + 100 fuel + 200 safe finish.
+  const objectives = success ? 500 : progress * 65 * 5;
+  const milestones = clamp(sim.milestoneRatio || 0, 0, 1) * 200;
+  const fuel = clamp(sim.fuelPct, 0, 100);
+
+  const landed = sim.phase === 'complete' && sim.touchdownSpeed > 0 && sim.status !== 'failed';
+  const safeFactor = landed ? clamp(1 - sim.touchdownSpeed / (maxTd * 2), 0, 1) : (success ? 1 : 0);
+  const safe = success ? safeFactor * 200 : 0;
+
+  const budgetPenalty = clamp((Math.max(0, stats.totalCost - budget) / Math.max(budget, 1)) * 200, 0, 200);
+  const burnPenalty = sim.burnedUp ? 150 : 0;
+
+  const total = objectives + milestones + fuel + safe - budgetPenalty - burnPenalty;
   return {
     completed: success,
-    completion: Math.round(completion),
+    completion: Math.round(objectives / 5),
     score: Math.round(clamp(total, 0, 1000)),
+    breakdown: {
+      objectives: Math.round(objectives),
+      milestones: Math.round(milestones),
+      fuel: Math.round(fuel),
+      safe: Math.round(safe),
+      budgetPenalty: Math.round(budgetPenalty),
+      burnPenalty
+    },
     fuelPct: Math.round(fuel * 10) / 10,
     flightTime: Math.round(sim.t),
     touchdownSpeed: Math.round(sim.touchdownSpeed * 10) / 10,
     maxAltitudeKm: Math.round(sim.maxAltitude / 100) / 10,
     maxSpeed: Math.round(sim.maxSpeed),
     status: sim.status,
+    failureKind: sim.failureKind || null,
+    failureLabel: FAILURE_LABELS[sim.failureKind] || '',
     outcome: sim.outcome || ''
   };
 }

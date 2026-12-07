@@ -109,17 +109,42 @@ For landing or round-trip rooms, extend the program with a descent burn and
 
 ### Scoring (max 1000)
 
-| Component            | Weight |
-| -------------------- | ------ |
-| Mission completion   | 500    |
-| Remaining fuel       | 220    |
-| Soft touchdown       | 120    |
-| Budget efficiency    | 80     |
-| Mass efficiency      | 50     |
-| Flight time          | 30     |
+| Component                     | Weight |
+| ----------------------------- | ------ |
+| Mission objectives completed  | 500    |
+| Milestone accuracy            | 200    |
+| Remaining fuel                | 100    |
+| Safe landing / return         | 200    |
 
-Ties break on completion, then remaining fuel, then shorter flight time, then
-lower touchdown speed.
+Penalties subtract from the total: up to 200 for exceeding the budget and 150
+for burning up on Earth re-entry. Ties break on completion, then remaining
+fuel, then shorter flight time, then lower touchdown speed.
+
+### Advanced mission features
+
+- **Team decal** — the team name is painted vertically on the tank and pod hull
+  with an offscreen canvas texture; it repaints live as you type.
+- **Mission types** — orbit insertion, satellite deployment, planetary landing
+  and round-trip return to Earth.
+- **Milestones** — required stage-separation altitude, satellite deployment
+  zone and Earth return corridor are enforced and scored.
+- **New parts** — Satellite Payload, Payload Fairing, Heat Shield, Parachute.
+- **New blocks** — deploy satellite, deploy heat shield/parachute, set heading
+  towards the target planet or Earth, plus distance-to-Earth, distance-to-target,
+  orbital-altitude and in-target-orbit sensors.
+- **Return to Earth** — after a safe landing the return burn is flown, then the
+  capsule re-enters Earth's atmosphere; the heat shield and parachute decide
+  whether it survives.
+- **Dual-planet view** — Earth and the target planet are rendered together with
+  a trajectory line; the judge arena has full OrbitControls with Follow / Earth /
+  Target / System camera presets.
+- **Checklist HUD** — live mission milestones in both the student HUD and the
+  judge evaluation arena.
+- **Failure physics** — pad tip-over below TWR 1, Max-Q structural breakup,
+  engine overheat, staging ignition inside a fairing, re-entry burn-up, hard
+  landing and deep-space stranding, each with a named cause.
+- **3D explosions** — layered fireball, shockwave, tumbling debris, smoke,
+  ground scorch, camera shake and a synthesized Web Audio boom (muteable).
 
 ---
 
@@ -163,8 +188,10 @@ reaching the default 100 km orbit with roughly 13% propellant remaining.
 │   ├── physics.js        Rocket math + FlightSim + scoring
 │   ├── modelLoader.js    Procedural 3D meshes + optional GLB overrides
 │   ├── blocklySetup.js   Custom blocks, toolbox, compiler, async runner
+│   ├── sfx.js            Procedural Web Audio sound effects
 │   ├── studentApp.js     Student orchestration + flight loop
-│   └── judgeApp.js       Judge orchestration + evaluation
+│   ├── judgeApp.js       Judge orchestration + evaluation
+│   └── tutorialI18n.js   English ⇄ Myanmar dictionary for the tutorial
 └── models/
     ├── manifest.json     Optional GLB override list (empty by default)
     └── README.md         Optional GLB asset naming/conventions

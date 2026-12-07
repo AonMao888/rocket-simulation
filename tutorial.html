@@ -72,6 +72,7 @@
           <a class="toc-link" href="#blockly-examples"><span class="n">13</span>Program examples</a>
           <a class="toc-link sub" href="#example-orbit">Gravity turn</a>
           <a class="toc-link sub" href="#example-landing">Powered landing</a>
+          <a class="toc-link sub" href="#example-advanced">Satellite &amp; return</a>
         </div>
         <div class="toc-group">
           <div class="toc-group-label">D · Launch &amp; Flight</div>
@@ -79,6 +80,7 @@
           <a class="toc-link" href="#hud-guide"><span class="n">15</span>Flight HUD</a>
           <a class="toc-link" href="#warp-guide"><span class="n">16</span>Time warp</a>
           <a class="toc-link" href="#camera-guide"><span class="n">17</span>Camera controls</a>
+          <a class="toc-link sub" href="#flight-safety">Flight safety</a>
         </div>
         <div class="toc-group">
           <div class="toc-group-label">E · Judge Console</div>
@@ -360,6 +362,10 @@ npx serve .</pre>
                 <tr><td><b>Interstage</b></td><td class="num">160 kg</td><td class="num">$1,400</td><td class="num">0.7 m</td><td>Decoupler: closes a stage so everything below it can be jettisoned.</td></tr>
                 <tr><td><b>Rocket Engine</b></td><td class="num">850 kg × scale</td><td class="num">$11,000 +</td><td class="num">2.6 m</td><td>Thrust generator. Base 900 kN vacuum, scaled by nozzle, pressure and fuel.</td></tr>
                 <tr><td><b>Landing Legs</b></td><td class="num">210 kg</td><td class="num">$2,800</td><td class="num">1.0 m</td><td>When deployed, raises the safe touchdown limit to the room maximum (default 5 m/s) instead of 2.5 m/s.</td></tr>
+                <tr><td><b>Satellite Payload</b></td><td class="num">420 kg</td><td class="num">$18,000</td><td class="num">1.4 m</td><td>Deployable satellite with folding solar panels. Release it inside the deployment zone with the satellite block.</td></tr>
+                <tr><td><b>Payload Fairing</b></td><td class="num">260 kg</td><td class="num">$2,200</td><td class="num">2.6 m</td><td>Protective shell around the payload during ascent.</td></tr>
+                <tr><td><b>Heat Shield</b></td><td class="num">320 kg</td><td class="num">$3,600</td><td class="num">0.5 m</td><td>Required to survive the Earth re-entry on return missions.</td></tr>
+                <tr><td><b>Parachute</b></td><td class="num">140 kg</td><td class="num">$2,400</td><td class="num">0.8 m</td><td>Slows the capsule for a safe Earth splashdown.</td></tr>
               </tbody>
             </table>
           </div>
@@ -537,6 +543,9 @@ npx serve .</pre>
                     <tr><td><b>wait N seconds</b></td><td class="num">0–600 s</td><td>Pauses the program for a fixed simulated time.</td></tr>
                     <tr><td><b>wait until sensor op value</b></td><td class="num">&gt; ≥ &lt; ≤</td><td>Blocks the program until the chosen sensor satisfies the comparison. The workhorse of autonomous flight.</td></tr>
                     <tr><td><b>log message</b></td><td>text</td><td>Writes a line to the mission telemetry log.</td></tr>
+                    <tr><td><b>deploy satellite payload</b></td><td>—</td><td>Releases the satellite. It only completes the mission when you are inside the deployment zone.</td></tr>
+                    <tr><td><b>deploy heat shield / parachute</b></td><td>—</td><td>Arms the heat shield and opens the parachute for the Earth return.</td></tr>
+                    <tr><td><b>set heading towards</b></td><td class="num">target planet | Earth</td><td>Orients guidance outbound to the target planet or back toward Earth.</td></tr>
                   </tbody>
                 </table>
               </div>
@@ -557,7 +566,11 @@ npx serve .</pre>
                     <tr><td><b>distance to target</b></td><td class="num">km</td><td>Remaining distance to the mission waypoint.</td></tr>
                     <tr><td><b>local gravity</b></td><td class="num">m/s²</td><td>Gravity at the current altitude.</td></tr>
                     <tr><td><b>pressure</b></td><td class="num">kPa</td><td>Ambient pressure at the current altitude.</td></tr>
-                    <tr><td><b>phase</b></td><td class="num">0–4</td><td>0 pad, 1 ascent, 2 transfer, 3 descent, 4 complete. Great for gating descent logic.</td></tr>
+                    <tr><td><b>phase</b></td><td class="num">0–5</td><td>0 pad, 1 ascent, 2 transfer, 3 descent, 4 return, 5 complete. Great for gating descent logic.</td></tr>
+                    <tr><td><b>distance to Earth</b></td><td class="num">km</td><td>Remaining distance back to Earth.</td></tr>
+                    <tr><td><b>distance to target planet</b></td><td class="num">km</td><td>Remaining distance to the target planet.</td></tr>
+                    <tr><td><b>orbital altitude</b></td><td class="num">km</td><td>Altitude above the active body in kilometres.</td></tr>
+                    <tr><td><b>is in target orbit?</b></td><td class="num">true/false</td><td>True while inside the satellite deployment zone.</td></tr>
                   </tbody>
                 </table>
               </div>
@@ -671,6 +684,46 @@ set throttle to 0</div>
               <div><b>Why the braking burn?</b> From 12 km the lander enters descent at about −32 m/s and accelerates. The full-throttle segment kills most of that speed; the later steps only trim the final metres. If your lander climbs during the burn, reduce the percentage; if it is still falling fast near the ground, increase it.</div>
             </div>
           </div>
+
+          <div class="tut-sub" id="example-advanced" style="margin-top:22px">
+            <h4 class="example-title"><i data-lucide="satellite"></i> Example 3 · Satellite deployment</h4>
+            <div class="recipe">
+              <div class="recipe-head"><b>Deploy inside the target orbit</b><button class="copy-btn" data-copy="recipe-sat-text">Copy</button></div>
+              <div class="recipe-step"><span class="rn">1</span><div class="rc"><span class="blk blk-flight">set throttle to 100 %</span></div></div>
+              <div class="recipe-step"><span class="rn">2</span><div class="rc"><span class="blk blk-flight">wait until orbital altitude (km) &gt; 100</span></div></div>
+              <div class="recipe-step"><span class="rn">3</span><div class="rc"><span class="blk blk-flight">set throttle to 0 %</span></div></div>
+              <div class="recipe-step"><span class="rn">4</span><div class="rc"><span class="blk blk-flight">deploy satellite payload</span><small>only counts inside the deployment zone</small></div></div>
+            </div>
+            <div class="sr-only" id="recipe-sat-text">set throttle to 100
+wait until orbital altitude (km) > 100
+set throttle to 0
+deploy satellite payload</div>
+            <div class="tut-callout tip">
+              <i data-lucide="lightbulb"></i>
+              <div><b>Checklist is your friend.</b> The mission checklist HUD shows the deployment zone (<span class="mono">75–125 km</span> by default) and ticks “Satellite deployed” only when you release inside it. The <span class="mono">is in target orbit?</span> sensor turns true exactly inside that window.</div>
+            </div>
+            <div class="tut-callout warn">
+              <i data-lucide="triangle-alert"></i>
+              <div><b>Miss the zone and the mission is not complete.</b> Deploying outside the zone logs a warning and the flight continues until the clock expires. Wait for the zone, then deploy.</div>
+            </div>
+
+            <h4 class="example-title" style="margin-top:20px"><i data-lucide="earth"></i> Example 4 · Return to Earth</h4>
+            <div class="recipe">
+              <div class="recipe-head"><b>After the target landing</b><button class="copy-btn" data-copy="recipe-return-text">Copy</button></div>
+              <div class="recipe-step"><span class="rn">1</span><div class="rc"><span class="blk blk-flight">set heading towards Earth</span></div></div>
+              <div class="recipe-step"><span class="rn">2</span><div class="rc"><span class="blk blk-flight">deploy heat shield / parachute</span><small>before touchdown</small></div></div>
+              <div class="recipe-step"><span class="rn">3</span><div class="rc"><span class="blk blk-flight">wait until altitude (m) &lt; 5000</span></div></div>
+              <div class="recipe-step"><span class="rn">4</span><div class="rc"><span class="blk blk-flight">log splashdown</span></div></div>
+            </div>
+            <div class="sr-only" id="recipe-return-text">set heading towards Earth
+deploy heat shield / parachute
+wait until altitude (m) < 5000
+log splashdown</div>
+            <div class="tut-callout warn">
+              <i data-lucide="triangle-alert"></i>
+              <div><b>Return profile.</b> After a safe landing the sim burns the return Δv and starts Earth re-entry from the return corridor. Without a <b>Heat Shield</b> the capsule burns up; without a <b>Parachute</b> it impacts too fast. Install both in the VAB and deploy them in flight.</div>
+            </div>
+          </div>
         </div>
       </section>
 
@@ -735,6 +788,7 @@ set throttle to 0</div>
                 <tr><td><b>Distance to target</b></td><td>Remaining distance to the mission waypoint (km).</td></tr>
                 <tr><td><b>Telemetry log</b></td><td>Timestamped events: staging, burns, warnings and your <span class="mono">log</span> blocks.</td></tr>
                 <tr><td><b>Mission clock</b></td><td>Simulated time since launch (T+mm:ss).</td></tr>
+                <tr><td><b>Mission milestones</b></td><td>Translucent checklist that ticks off liftoff, stage separation, orbit, satellite deployment, landing, re-entry corridor and Earth return in real time.</td></tr>
               </tbody>
             </table>
           </div>
@@ -777,17 +831,71 @@ set throttle to 0</div>
               <p>The controls target tracks the rocket's moving position every frame while your custom angle, pan and zoom distance are preserved. The camera follows the vehicle without fighting your mouse.</p>
             </div>
             <div class="tut-card">
-              <h4><i data-lucide="globe-2"></i> Planet / orbit overview</h4>
-              <p>Smoothly repositions the target on the body so you can see the whole Earth-to-target picture and your altitude on it.</p>
+              <h4><i data-lucide="globe-2"></i> Earth view</h4>
+              <p>Frames Earth and the launch site for a clean liftoff shot or a close inspection of the home planet.</p>
+            </div>
+            <div class="tut-card">
+              <h4><i data-lucide="moon"></i> Target planet view</h4>
+              <p>Frames the Moon, Mars or Saturn with its orbit rings and deployment-zone marker.</p>
+            </div>
+            <div class="tut-card">
+              <h4><i data-lucide="orbit"></i> Full system overview</h4>
+              <p>Pulls back to show Earth, the rocket and the target planet together, with the predicted trajectory line between them.</p>
             </div>
             <div class="tut-card">
               <h4><i data-lucide="map-pin"></i> Launchpad view</h4>
-              <p>Frames the pad and the stack on the ground for a pre-launch inspection or a clean liftoff shot.</p>
+              <p>Frames the pad and the stack on the ground for a pre-launch inspection.</p>
             </div>
           </div>
           <div class="tut-callout tip">
             <i data-lucide="lightbulb"></i>
+            <div><b>Both planets are in the scene at once.</b> Earth sits at the origin and the target planet orbits at a scaled distance, joined by a cyan trajectory line with a marker showing the rocket's progress. The judge arena uses the same scene with its own Follow / Earth / Target / System presets.</div>
+          </div>
+          <div class="tut-callout tip">
+            <i data-lucide="lightbulb"></i>
             <div><b>Preset buttons tween</b> for about 0.75 s (skipped if reduced motion is on). Grabbing the camera mid-tween cancels it and hands control back to you.</div>
+          </div>
+        </div>
+
+        <!-- --------------------------------------------- flight-safety -->
+        <div class="tut-sub" id="flight-safety">
+          <h3><i data-lucide="shield-alert"></i> Flight safety &amp; avoiding explosions</h3>
+          <p class="tut-hint">Mistakes now fail like real rockets: the vehicle tips over, breaks up, overheats, burns or crashes. The 3D view plays a debris explosion and the HUD banner names the engineering cause.</p>
+          <div class="tut-grid">
+            <div class="tut-card">
+              <h4><i data-lucide="triangle-alert"></i> TWR tip-over on the pad</h4>
+              <p><b>Cause:</b> liftoff TWR below 1.0 — thrust cannot beat the rocket's weight, so it burns on the pad, topples and explodes.</p>
+              <p><b>Fix:</b> add engines, increase engine scale, or remove tanks and payload. Aim for TWR 1.3–2.5.</p>
+            </div>
+            <div class="tut-card">
+              <h4><i data-lucide="wind"></i> Max-Q structural breakup</h4>
+              <p><b>Cause:</b> dynamic pressure above ~110 kPa, or a sudden pitch change of more than 35° above Mach 1.</p>
+              <p><b>Fix:</b> pitch in small steps, throttle down near max Q, and fit a nose cone to cut drag.</p>
+            </div>
+            <div class="tut-card">
+              <h4><i data-lucide="flame"></i> Engine overheat &amp; staging ignition</h4>
+              <p><b>Cause:</b> 100% throttle for about 110 s without staging, or an engine ignited while enclosed by a fairing.</p>
+              <p><b>Fix:</b> stage or throttle to 80% to cool the chamber, and keep fairings above the engines.</p>
+            </div>
+            <div class="tut-card">
+              <h4><i data-lucide="shield"></i> Re-entry burn-up</h4>
+              <p><b>Cause:</b> Earth return above 1,500 m/s without a Heat Shield.</p>
+              <p><b>Fix:</b> install a Heat Shield under the pod and deploy it with the recovery block.</p>
+            </div>
+            <div class="tut-card">
+              <h4><i data-lucide="arrow-down-to-line"></i> Hard landing</h4>
+              <p><b>Cause:</b> vertical speed above the limit (5 m/s with legs, 2.5 without) or no parachute on the Earth return.</p>
+              <p><b>Fix:</b> deploy landing legs, brake earlier, and use the parachute for splashdown.</p>
+            </div>
+            <div class="tut-card">
+              <h4><i data-lucide="fuel"></i> Stranded in space</h4>
+              <p><b>Cause:</b> 0% propellant before the transfer or return burn.</p>
+              <p><b>Fix:</b> reserve Δv, add tanks or upper stages, and stage before the tanks run dry.</p>
+            </div>
+          </div>
+          <div class="tut-callout tip">
+            <i data-lucide="volume-2"></i>
+            <div>Explosions use a synthesized Web Audio boom (no audio files). Use the speaker button in the flight HUD or the judge camera row to mute, and dismiss the failure banner with its × button.</div>
           </div>
         </div>
       </section>
@@ -829,7 +937,9 @@ set throttle to 0</div>
               <tr><td><b>Target radius</b> (km)</td><td>Body radius during descent.</td></tr>
               <tr><td><b>Orbit altitude</b> (km)</td><td>Ascent target altitude; the transfer begins once it is reached for landing goals.</td></tr>
               <tr><td><b>Transfer Δv</b> (m/s)</td><td>Propellant deducted for the transfer injection burn (and again for the return leg on round trips).</td></tr>
-              <tr><td><b>Goal</b></td><td>Orbit insertion, safe landing, or round-trip to Earth.</td></tr>
+              <tr><td><b>Mission type</b></td><td>Orbit insertion, satellite deployment, planetary landing, or round-trip return to Earth.</td></tr>
+              <tr><td><b>Milestone thresholds</b></td><td>Required stage-separation altitude, satellite deployment zone (min–max km) and the Earth return corridor altitude.</td></tr>
+              <tr><td><b>Goal</b></td><td>Legacy objective derived from the mission type: orbit, landing or round-trip.</td></tr>
               <tr><td><b>Max budget</b> ($)</td><td>Cost ceiling for a design. Overspend adds a warning and lowers the budget score.</td></tr>
               <tr><td><b>Max wet mass</b> (t)</td><td>Mass ceiling for a design.</td></tr>
               <tr><td><b>Max touchdown speed</b> (m/s)</td><td>The safe landing limit; landing legs allow up to this value.</td></tr>

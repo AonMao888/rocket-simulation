@@ -114,11 +114,32 @@
               </div>
             </div>
 
-            <div class="section-label" style="margin-top:16px">Mission goal <span class="line"></span></div>
-            <div class="goal-row" id="goalOptions">
-              <button class="goal-opt active" data-goal="orbit"><span>Orbit insertion</span><span class="check"></span></button>
-              <button class="goal-opt" data-goal="landing"><span>Safe landing &lt; 5 m/s</span><span class="check"></span></button>
-              <button class="goal-opt" data-goal="roundtrip"><span>Round-trip return to Earth</span><span class="check"></span></button>
+            <div class="section-label" style="margin-top:16px">Mission type <span class="line"></span></div>
+            <div class="goal-row" id="missionTypeOptions">
+              <button class="goal-opt active" data-mtype="orbit"><span>Orbit insertion</span><span class="check"></span></button>
+              <button class="goal-opt" data-mtype="satellite"><span>Satellite deployment</span><span class="check"></span></button>
+              <button class="goal-opt" data-mtype="landing"><span>Planetary landing</span><span class="check"></span></button>
+              <button class="goal-opt" data-mtype="return"><span>Round-trip return</span><span class="check"></span></button>
+            </div>
+
+            <div class="section-label" style="margin-top:16px">Milestone thresholds <span class="line"></span></div>
+            <div class="form-grid">
+              <div>
+                <label class="field-label" for="jStageKm">Stage separation ≥ (km)</label>
+                <input class="input" id="jStageKm" type="number" min="0" max="5000" step="1" value="0" />
+              </div>
+              <div>
+                <label class="field-label" for="jCorridor">Earth return corridor (km)</label>
+                <input class="input" id="jCorridor" type="number" min="10" max="5000" step="5" value="120" />
+              </div>
+              <div>
+                <label class="field-label" for="jSatMin">Satellite zone min (km)</label>
+                <input class="input" id="jSatMin" type="number" min="0" max="5000" step="1" value="75" />
+              </div>
+              <div>
+                <label class="field-label" for="jSatMax">Satellite zone max (km)</label>
+                <input class="input" id="jSatMax" type="number" min="0" max="5000" step="1" value="125" />
+              </div>
             </div>
 
             <div class="section-label" style="margin-top:16px">Competition constraints <span class="line"></span></div>
@@ -208,6 +229,15 @@
                   <span class="arena-clock" id="arenaClock">T+00:00</span>
                 </div>
               </div>
+              <div class="mission-checklist judge-checklist" id="judgeChecklist" aria-live="polite"></div>
+              <div class="failure-banner judge-failure is-hidden" id="judgeFailureBanner" role="alert">
+                <div class="fb-icon"><i data-lucide="triangle-alert"></i></div>
+                <div class="fb-body">
+                  <b>MISSION FAILURE · CRITICAL ANOMALY</b>
+                  <span id="judgeFailureReason">Unknown anomaly.</span>
+                </div>
+                <button class="icon-btn" id="judgeFailureClose" aria-label="Dismiss alert"><i data-lucide="x"></i></button>
+              </div>
               <div class="arena-placeholder" id="arenaPlaceholder">
                 <div>
                   <i data-lucide="orbit"></i>
@@ -230,6 +260,14 @@
                   <i data-lucide="play"></i><span>Run selected</span>
                 </button>
               </div>
+            </div>
+            <div class="judge-warp-row judge-cam-row" id="judgeCam">
+              <span class="judge-warp-label">Camera</span>
+              <button class="cam-btn active" data-jcam="follow" title="Follow Rocket">Follow</button>
+              <button class="cam-btn" data-jcam="earth" title="Earth View">Earth</button>
+              <button class="cam-btn" data-jcam="target" title="Target Planet View">Target</button>
+              <button class="cam-btn" data-jcam="system" title="Full System Overview">System</button>
+              <button class="cam-btn" id="judgeMuteBtn" title="Toggle sound"><i data-lucide="volume-2"></i></button>
             </div>
             <div class="form-hint" style="margin-top:8px">
               Automated flights use the room's physics. Time warp accelerates the live 3D run; “Evaluate all” scores the field headlessly.

@@ -104,6 +104,31 @@ export function registerAerospaceBlocks() {
       tooltip: 'Write a line to the mission telemetry log.',
       helpUrl: ''
     },
+    {
+      type: 'flight_deploy_satellite',
+      message0: 'deploy satellite payload',
+      previousStatement: null, nextStatement: null, colour: C.flight,
+      tooltip: 'Release the satellite. It only counts inside the deployment zone.',
+      helpUrl: ''
+    },
+    {
+      type: 'flight_recovery',
+      message0: 'deploy heat shield / parachute',
+      previousStatement: null, nextStatement: null, colour: C.flight,
+      tooltip: 'Arm the heat shield and open the parachute for Earth return.',
+      helpUrl: ''
+    },
+    {
+      type: 'flight_heading',
+      message0: 'set heading towards %1',
+      args0: [{
+        type: 'field_dropdown', name: 'TARGET',
+        options: [['target planet', 'TARGET'], ['Earth', 'EARTH']]
+      }],
+      previousStatement: null, nextStatement: null, colour: C.flight,
+      tooltip: 'Orient guidance toward the target planet (outbound) or Earth (return).',
+      helpUrl: ''
+    },
 
     /* ---------------------------------------------------------- sensors */
     { type: 'sensor_altitude', message0: 'altitude (m)', output: 'Number', colour: C.sensor, tooltip: 'Altitude above the active body surface.' },
@@ -112,7 +137,11 @@ export function registerAerospaceBlocks() {
     { type: 'sensor_distance', message0: 'distance to target (km)', output: 'Number', colour: C.sensor, tooltip: 'Remaining distance to the mission waypoint.' },
     { type: 'sensor_gravity', message0: 'local gravity (m/s²)', output: 'Number', colour: C.sensor, tooltip: 'Gravity at the current altitude.' },
     { type: 'sensor_pressure', message0: 'atmospheric pressure (kPa)', output: 'Number', colour: C.sensor, tooltip: 'Ambient pressure at the current altitude.' },
-    { type: 'sensor_phase', message0: 'mission phase', output: 'Number', colour: C.sensor, tooltip: '0 pad, 1 ascent, 2 transfer, 3 descent, 4 complete.' }
+    { type: 'sensor_phase', message0: 'mission phase', output: 'Number', colour: C.sensor, tooltip: '0 pad, 1 ascent, 2 transfer, 3 descent, 4 return, 5 complete.' },
+    { type: 'sensor_dist_earth', message0: 'distance to Earth (km)', output: 'Number', colour: C.sensor, tooltip: 'Remaining distance back to Earth.' },
+    { type: 'sensor_dist_target', message0: 'distance to target planet (km)', output: 'Number', colour: C.sensor, tooltip: 'Remaining distance to the target planet.' },
+    { type: 'sensor_orbital_alt', message0: 'orbital altitude (km)', output: 'Number', colour: C.sensor, tooltip: 'Current altitude above the active body, in kilometres.' },
+    { type: 'sensor_in_orbit', message0: 'is in target orbit?', output: 'Boolean', colour: C.sensor, tooltip: 'True while inside the satellite deployment zone.' }
   ]);
 }
 
@@ -129,6 +158,9 @@ const TOOLBOX = `
       <field name="SENSOR">altitude</field><field name="OP">&gt;</field><field name="VAL">10000</field>
     </block>
     <block type="flight_log"></block>
+    <block type="flight_deploy_satellite"></block>
+    <block type="flight_recovery"></block>
+    <block type="flight_heading"><field name="TARGET">TARGET</field></block>
   </category>
   <category name="Sensors" colour="${C.sensor}">
     <block type="sensor_altitude"></block>
@@ -138,6 +170,10 @@ const TOOLBOX = `
     <block type="sensor_gravity"></block>
     <block type="sensor_pressure"></block>
     <block type="sensor_phase"></block>
+    <block type="sensor_dist_earth"></block>
+    <block type="sensor_dist_target"></block>
+    <block type="sensor_orbital_alt"></block>
+    <block type="sensor_in_orbit"></block>
   </category>
   <category name="Logic" colour="${C.logic}">
     <block type="controls_if"></block>
@@ -339,6 +375,15 @@ function compileStatement(block, indent = '  ') {
       out += `${indent}api.log(${msg});\n`;
       break;
     }
+    case 'flight_deploy_satellite':
+      out += `${indent}api.deploySatellite();\n`;
+      break;
+    case 'flight_recovery':
+      out += `${indent}api.recovery();\n`;
+      break;
+    case 'flight_heading':
+      out += `${indent}api.heading(${JSON.stringify(block.getFieldValue('TARGET') === 'EARTH' ? 'EARTH' : 'TARGET')});\n`;
+      break;
     case 'controls_if': {
       let first = true;
       for (let i = 0; i < 12; i++) {
@@ -371,7 +416,11 @@ const SENSOR_KEYS = {
   sensor_distance: 'distance',
   sensor_gravity: 'gravity',
   sensor_pressure: 'pressure',
-  sensor_phase: 'phase'
+  sensor_phase: 'phase',
+  sensor_dist_earth: 'distEarth',
+  sensor_dist_target: 'distTarget',
+  sensor_orbital_alt: 'orbitalAlt',
+  sensor_in_orbit: 'inTargetOrbit'
 };
 
 const ARITH = { ADD: '+', MINUS: '-', MULTIPLY: '*', DIVIDE: '/', POWER: '**' };
@@ -427,6 +476,9 @@ export class ProgramRunner {
       pitch: (v) => this._call('setPitch', Number(v)),
       nextStage: () => this._call('nextStage'),
       legs: (v) => this._call('setLegs', !!v),
+      deploySatellite: () => this._call('deploySatellite'),
+      recovery: () => this._call('recovery'),
+      heading: (t) => this._call('heading', t),
       log: (msg) => this._log(String(msg)),
       sensorValue: (key) => this._sensor(key),
       wait: (sec) => this._wait(sec),
@@ -551,7 +603,11 @@ export function makeRunner(workspace, sim, handlers = {}) {
     gravity: () => sim.gravity,
     pressure: () => sim.ambientPressure,
     phase: () => sim.sensorValues.phase,
-    speed: () => sim.speed
+    speed: () => sim.speed,
+    distEarth: () => sim.distanceToEarthKm,
+    distTarget: () => sim.distanceToTargetKm,
+    orbitalAlt: () => sim.altitude / 1000,
+    inTargetOrbit: () => (sim.inTargetOrbit ? 1 : 0)
   };
   return new ProgramRunner(workspace, {
     setThrottle: (v) => { sim.throttle = Math.max(0, Math.min(100, v)); },
@@ -561,6 +617,9 @@ export function makeRunner(workspace, sim, handlers = {}) {
       sim.legsDeployed = on;
       sim.log(`Landing gear ${on ? 'deployed' : 'stowed'}.`, 'info');
     },
+    deploySatellite: () => sim.deploySatellite(),
+    recovery: () => sim.deployRecovery(),
+    heading: (target) => sim.setHeading(target === 'EARTH' ? 'earth' : 'target'),
     log: (msg) => sim.log(msg, 'info'),
     ...handlers
   }, sensors);

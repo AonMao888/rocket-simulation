@@ -123,8 +123,10 @@
             <div class="section-label" style="margin-top:20px">Mission constraints <span class="line"></span></div>
             <div class="stat-row"><span><i data-lucide="wallet"></i> Max budget</span><b id="missionBudget">—</b></div>
             <div class="stat-row"><span><i data-lucide="scale"></i> Max wet mass</span><b id="missionMass">—</b></div>
+            <div class="stat-row"><span><i data-lucide="flag"></i> Mission profile</span><b id="missionProfile">—</b></div>
             <div class="stat-row"><span><i data-lucide="globe-2"></i> Target body</span><b id="missionTarget">—</b></div>
             <div class="stat-row"><span><i data-lucide="orbit"></i> Orbit altitude</span><b id="missionOrbit">—</b></div>
+            <div class="stat-row"><span><i data-lucide="satellite"></i> Deploy zone</span><b id="missionDeployZone">—</b></div>
             <div class="stat-row"><span><i data-lucide="wind"></i> Surface pressure</span><b id="missionPressure">—</b></div>
           </div>
         </aside>
@@ -249,6 +251,7 @@
                 <button class="btn btn-primary" id="launchBtn"><i data-lucide="rocket"></i><span>Launch</span></button>
                 <button class="btn btn-danger" id="abortBtn" disabled><i data-lucide="square"></i><span>Abort</span></button>
                 <button class="btn btn-ghost" id="resetFlightBtn" title="Reset flight"><i data-lucide="rotate-ccw"></i></button>
+                <button class="btn btn-ghost" id="muteBtn" title="Toggle sound"><i data-lucide="volume-2"></i></button>
               </div>
               <div class="hud-progress">
                 <div class="row"><span>Mission progress</span><b id="progressLabel">0%</b></div>
@@ -261,7 +264,9 @@
             <div class="hud-log" id="flightLog" aria-live="polite"></div>
             <div class="hud-cam">
               <button data-cam="follow" class="active" title="Follow rocket — automatic target tracking">Follow</button>
-              <button data-cam="overview" title="Planet / orbit overview">Orbit</button>
+              <button data-cam="earth" title="Earth view">Earth</button>
+              <button data-cam="target" title="Target planet view">Target</button>
+              <button data-cam="system" title="Full system overview">System</button>
               <button data-cam="pad" title="Launchpad view">Pad</button>
               <span class="cam-hint">Drag orbit · Scroll zoom · Right-drag pan</span>
             </div>
@@ -286,6 +291,17 @@
             </div>
           </div>
         </div>
+
+        <div class="failure-banner is-hidden" id="failureBanner" role="alert">
+          <div class="fb-icon"><i data-lucide="triangle-alert"></i></div>
+          <div class="fb-body">
+            <b>MISSION FAILURE · CRITICAL ANOMALY</b>
+            <span id="failureReason">Unknown anomaly.</span>
+          </div>
+          <button class="icon-btn" id="failureClose" aria-label="Dismiss alert"><i data-lucide="x"></i></button>
+        </div>
+
+        <div class="mission-checklist" id="missionChecklist" aria-live="polite"></div>
 
         <div class="overlay is-hidden" id="resultOverlay">
           <div class="result-card">

@@ -28,7 +28,11 @@ export const PART_ASSETS = {
   tank: 'fuel_tank',
   decoupler: 'decoupler',
   engine: 'engine',
-  legs: 'landing_legs'
+  legs: 'landing_legs',
+  satellite: 'satellite_payload',
+  fairing: 'payload_fairing',
+  heatshield: 'heat_shield',
+  parachute: 'parachute'
 };
 export const BODY_ASSETS = { earth: 'earth', moon: 'moon', mars: 'mars', saturn: 'saturn', custom: 'planet' };
 
@@ -383,7 +387,384 @@ function buildLegs() {
   return g;
 }
 
-const BUILDERS = { nose: buildNose, pod: buildPod, tank: buildTank, decoupler: buildDecoupler, legs: buildLegs };
+/* ------------------------------------------- payload / recovery meshes */
+function buildFairing() {
+  const g = new THREE.Group();
+  const h = PART_DEFS.fairing.height;
+  const shell = mesh(new THREE.CylinderGeometry(1.05, 1.16, h - 0.7, 40, 1, true), M(PALETTE.hull, 0.4, 0.48));
+  shell.material.side = THREE.DoubleSide;
+  shell.position.y = (h - 0.7) / 2;
+  g.add(shell);
+  const cap = mesh(new THREE.SphereGeometry(1.05, 40, 18, 0, Math.PI * 2, 0, Math.PI / 2), M(PALETTE.hull, 0.4, 0.48));
+  cap.scale.y = 0.62;
+  cap.position.y = h - 0.7;
+  g.add(cap);
+  for (const y of [0.12, h - 0.82]) {
+    const ring = mesh(new THREE.TorusGeometry(1.1, 0.022, 6, 48), M(PALETTE.accent, 0.35, 0.3, PALETTE.accent, 1.2));
+    ring.rotation.x = Math.PI / 2;
+    ring.position.y = y;
+    g.add(ring);
+  }
+  const seam = mesh(new THREE.BoxGeometry(0.03, h - 0.9, 0.05), M(PALETTE.steel, 0.9, 0.3));
+  seam.position.set(0, (h - 0.9) / 2, 1.1);
+  g.add(seam);
+  return g;
+}
+
+function buildSatellitePart() {
+  const g = new THREE.Group();
+  const h = PART_DEFS.satellite.height;
+  g.add(mesh(new THREE.BoxGeometry(0.82, 0.5, 0.82), M(0xd6deea, 0.7, 0.32), 0, h * 0.45, 0));
+  g.add(mesh(new THREE.BoxGeometry(0.84, 0.16, 0.84), M(PALETTE.gold, 0.85, 0.3), 0, h * 0.16, 0));
+  for (const side of [-1, 1]) {
+    const panel = mesh(new THREE.BoxGeometry(0.05, 0.3, 0.66), M(0x1d4ed8, 0.5, 0.4), side * 0.46, h * 0.45, 0);
+    panel.userData.solarPanel = true;
+    g.add(panel);
+  }
+  const dish = mesh(new THREE.SphereGeometry(0.2, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2), M(PALETTE.hull, 0.6, 0.4), 0, h * 0.78, 0);
+  dish.rotation.x = Math.PI;
+  g.add(dish);
+  return g;
+}
+
+function buildHeatShield() {
+  const g = new THREE.Group();
+  const h = PART_DEFS.heatshield.height;
+  g.add(mesh(new THREE.CylinderGeometry(1.2, 1.2, 0.1, 44), M(0x2a1d17, 0.25, 0.92), 0, h - 0.06, 0));
+  const ablative = mesh(new THREE.ConeGeometry(1.18, 0.52, 44), M(0x4a2c22, 0.2, 0.95));
+  ablative.rotation.x = Math.PI;
+  ablative.position.y = 0.18;
+  g.add(ablative);
+  const rim = mesh(new THREE.TorusGeometry(1.19, 0.032, 8, 52), M(PALETTE.accent2, 0.5, 0.35, PALETTE.accent2, 0.8));
+  rim.rotation.x = Math.PI / 2;
+  rim.position.y = h - 0.06;
+  g.add(rim);
+  return g;
+}
+
+function buildParachute() {
+  const g = new THREE.Group();
+  const h = PART_DEFS.parachute.height;
+  g.add(mesh(new THREE.CylinderGeometry(0.5, 0.56, h * 0.55, 26), M(PALETTE.hullShade, 0.5, 0.5), 0, h * 0.28, 0));
+  const cap = mesh(new THREE.SphereGeometry(0.5, 26, 12, 0, Math.PI * 2, 0, Math.PI / 2), M(PALETTE.accent2, 0.4, 0.45));
+  cap.scale.y = 0.55;
+  cap.position.y = h * 0.55;
+  g.add(cap);
+  const cord = mesh(new THREE.TorusGeometry(0.34, 0.014, 5, 30), M(PALETTE.steel, 0.8, 0.4));
+  cord.rotation.x = Math.PI / 2;
+  cord.position.y = h * 0.08;
+  g.add(cord);
+  return g;
+}
+
+const BUILDERS = {
+  nose: buildNose, pod: buildPod, tank: buildTank, decoupler: buildDecoupler, legs: buildLegs,
+  fairing: buildFairing, satellite: buildSatellitePart, heatshield: buildHeatShield, parachute: buildParachute
+};
+
+/* --------------------------------------------------------- team decals */
+/** Draw the team name vertically on a tall canvas (no external fonts needed). */
+function drawTeamTexture(canvas, rawText) {
+  const ctx = canvas.getContext('2d');
+  const W = canvas.width;
+  const H = canvas.height;
+  ctx.clearRect(0, 0, W, H);
+  const text = String(rawText || '').toUpperCase().slice(0, 24);
+  if (!text) return;
+
+  // subtle dark strip so the white lettering stays readable on any hull
+  const band = ctx.createLinearGradient(0, 0, W, 0);
+  band.addColorStop(0, 'rgba(5, 16, 26, 0)');
+  band.addColorStop(0.18, 'rgba(5, 16, 26, 0.62)');
+  band.addColorStop(0.82, 'rgba(5, 16, 26, 0.62)');
+  band.addColorStop(1, 'rgba(5, 16, 26, 0)');
+  ctx.fillStyle = band;
+  ctx.fillRect(0, 40, W, H - 80);
+
+  const chars = [...text];
+  const size = Math.max(34, Math.min(120, Math.floor((H - 140) / Math.max(chars.length, 1))));
+  ctx.font = `700 ${size}px "Segoe UI", "Arial Narrow", Arial, sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#e8fbff';
+  ctx.shadowColor = 'rgba(56, 189, 248, 0.95)';
+  ctx.shadowBlur = Math.max(10, size * 0.22);
+
+  const step = size * 0.98;
+  let y = H / 2 - (chars.length - 1) * step / 2;
+  for (const ch of chars) {
+    ctx.fillText(ch, W / 2, y);
+    y += step;
+  }
+}
+
+function createTeamDecal(text, radius, height) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 1024;
+  drawTeamTexture(canvas, text);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 8;
+
+  const arc = Math.PI * 0.36;
+  const geo = new THREE.CylinderGeometry(radius, radius, height, 32, 1, true, -arc / 2, arc);
+  const material = new THREE.MeshBasicMaterial({
+    map: texture, transparent: true, depthWrite: false,
+    side: THREE.FrontSide, opacity: 0.96
+  });
+  const decal = new THREE.Mesh(geo, material);
+  decal.castShadow = false;
+  decal.receiveShadow = false;
+  decal.renderOrder = 3;
+  decal.userData.teamDecal = true;
+  decal.userData.keep = true;
+  decal.userData.decalCanvas = canvas;
+  decal.userData.decalTexture = texture;
+  return decal;
+}
+
+/** Repaint every team decal on a rocket (called live while the name is typed). */
+export function updateTeamDecal(rocket, text) {
+  if (!rocket) return;
+  rocket.traverse((o) => {
+    if (o.userData?.teamDecal && o.userData.decalCanvas) {
+      drawTeamTexture(o.userData.decalCanvas, text);
+      o.userData.decalTexture.needsUpdate = true;
+    }
+  });
+}
+
+/* ------------------------------------------- free-flying satellite prop */
+export function createSatellite() {
+  const g = new THREE.Group();
+  g.add(mesh(new THREE.BoxGeometry(0.9, 0.6, 0.9), M(0xd6deea, 0.7, 0.32)));
+  g.add(mesh(new THREE.BoxGeometry(0.92, 0.18, 0.92), M(PALETTE.gold, 0.85, 0.3), 0, -0.32, 0));
+  const dish = mesh(new THREE.SphereGeometry(0.26, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2), M(PALETTE.hull, 0.6, 0.4), 0, 0.3, 0);
+  dish.rotation.x = Math.PI;
+  g.add(dish);
+  const panels = [];
+  for (const side of [-1, 1]) {
+    const pivot = new THREE.Group();
+    pivot.position.set(side * 0.46, 0, 0);
+    const panel = mesh(new THREE.BoxGeometry(1.5, 0.03, 0.62), M(0x1d4ed8, 0.45, 0.4), side * 0.75, 0, 0);
+    panel.castShadow = false;
+    pivot.add(panel);
+    pivot.rotation.z = side * Math.PI / 2; // folded against the bus
+    g.add(pivot);
+    panels.push({ pivot, side });
+  }
+  g.userData.panels = panels;
+  g.userData.deploy = 0;
+  return g;
+}
+
+/** Unfold the solar panels from 0 (stowed) to 1 (open). */
+export function updateSatelliteDeploy(sat, progress) {
+  if (!sat) return;
+  const p = clamp(progress, 0, 1);
+  sat.userData.deploy = p;
+  for (const { pivot, side } of sat.userData.panels || []) {
+    pivot.rotation.z = side * (Math.PI / 2) * (1 - p);
+  }
+}
+
+/* ------------------------------------------------------- explosion VFX */
+const fxTextureCache = new Map();
+
+function radialTexture(key, stops) {
+  if (fxTextureCache.has(key)) return fxTextureCache.get(key);
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const ctx = c.getContext('2d');
+  const g = ctx.createRadialGradient(64, 64, 4, 64, 64, 64);
+  for (const [at, color] of stops) g.addColorStop(at, color);
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 128, 128);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  fxTextureCache.set(key, tex);
+  return tex;
+}
+
+const smokeMap = () => radialTexture('smoke', [
+  [0, 'rgba(210,220,230,0.85)'],
+  [0.45, 'rgba(120,130,145,0.45)'],
+  [1, 'rgba(40,45,55,0)']
+]);
+const scorchMap = () => radialTexture('scorch', [
+  [0, 'rgba(10,8,6,0.95)'],
+  [0.5, 'rgba(25,18,12,0.7)'],
+  [0.85, 'rgba(40,30,20,0.25)'],
+  [1, 'rgba(0,0,0,0)']
+]);
+
+function fireball(color, radius, opacity) {
+  return new THREE.Mesh(
+    new THREE.SphereGeometry(radius, 22, 16),
+    new THREE.MeshBasicMaterial({
+      color, transparent: true, opacity,
+      blending: THREE.AdditiveBlending, depthWrite: false
+    })
+  );
+}
+
+/**
+ * Spawn a multi-layered explosion at a world position: fireball, plasma
+ * shell, shockwave, tumbling debris, smoke and a ground scorch mark.
+ * Animate with updateExplosions(scene, dt).
+ */
+export function triggerExplosion(scene, position, failureReason = '', opts = {}) {
+  if (!scene) return null;
+  const pos = position?.isVector3 ? position.clone() : new THREE.Vector3(position?.x || 0, position?.y || 0, position?.z || 0);
+  const gravity = opts.gravity ?? 4;
+  const ground = opts.ground ?? pos.y < 12;
+
+  const group = new THREE.Group();
+  group.position.copy(pos);
+  scene.add(group);
+
+  const particles = [];
+  const add = (mesh, data) => { group.add(mesh); particles.push({ mesh, age: 0, ...data }); };
+
+  // inner core: white → amber
+  {
+    const m = fireball(0xffffff, 1, 1);
+    add(m, { kind: 'fire', life: 0.55, from: 0.6, to: 5.2, alpha: 1, c0: new THREE.Color(0xffffff), c1: new THREE.Color(0xfbbf24) });
+  }
+  // outer plasma shell: orange → red
+  {
+    const m = fireball(0xf97316, 1.6, 0.85);
+    add(m, { kind: 'fire', life: 0.95, from: 0.5, to: 8.5, alpha: 0.85, c0: new THREE.Color(0xf97316), c1: new THREE.Color(0xef4444) });
+  }
+  // secondary plasma lobes for an irregular fireball
+  for (let i = 0; i < 4; i++) {
+    const m = fireball(i % 2 ? 0xff8a2a : 0xff4d2a, 0.8, 0.75);
+    const a = (i / 4) * Math.PI * 2;
+    m.position.set(Math.cos(a) * 0.8, Math.random() * 0.8, Math.sin(a) * 0.8);
+    add(m, { kind: 'fire', life: 0.8 + i * 0.08, from: 0.4, to: 4.4 + i, alpha: 0.7, c0: new THREE.Color(0xffb347), c1: new THREE.Color(0xd92b1f) });
+  }
+  // shockwave ring
+  {
+    const m = new THREE.Mesh(
+      new THREE.RingGeometry(0.85, 1, 72),
+      new THREE.MeshBasicMaterial({ color: 0xbdf6ff, transparent: true, opacity: 0.75, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false })
+    );
+    m.rotation.x = -Math.PI / 2;
+    add(m, { kind: 'shock', life: 0.9, to: 22 });
+  }
+  // tumbling debris
+  const debrisColors = [PALETTE.hull, PALETTE.hullShade, PALETTE.steel, PALETTE.metal, PALETTE.accent2, PALETTE.dark];
+  for (let i = 0; i < 16; i++) {
+    const big = i < 4;
+    const size = big ? 0.6 + Math.random() * 0.7 : 0.16 + Math.random() * 0.4;
+    const geo = i % 3 === 0
+      ? new THREE.CylinderGeometry(size * 0.4, size * 0.55, size * 1.6, 8)
+      : new THREE.BoxGeometry(size, size * (0.5 + Math.random()), size * 0.8);
+    const mat = new THREE.MeshStandardMaterial({ color: debrisColors[i % debrisColors.length], metalness: 0.6, roughness: 0.4 });
+    const m = new THREE.Mesh(geo, mat);
+    const a = Math.random() * Math.PI * 2;
+    const up = 0.4 + Math.random() * 1.4;
+    const out = 3 + Math.random() * 9;
+    add(m, {
+      kind: 'debris', life: 3 + Math.random() * 1.8, gravity,
+      vel: new THREE.Vector3(Math.cos(a) * out, up * 4, Math.sin(a) * out),
+      spin: new THREE.Vector3((Math.random() - 0.5) * 9, (Math.random() - 0.5) * 9, (Math.random() - 0.5) * 9)
+    });
+  }
+  // billowing smoke
+  for (let i = 0; i < 10; i++) {
+    const sprite = new THREE.Sprite(new THREE.SpriteMaterial({
+      map: smokeMap(), color: 0x8c98a8, transparent: true, opacity: 0.5, depthWrite: false
+    }));
+    const a = Math.random() * Math.PI * 2;
+    const r = Math.random() * 2.2;
+    sprite.position.set(Math.cos(a) * r, Math.random() * 1.5, Math.sin(a) * r);
+    add(sprite, {
+      kind: 'smoke', life: 3.5 + Math.random() * 2,
+      from: 1.5 + Math.random(), to: 6 + Math.random() * 4,
+      rise: 2.2 + Math.random() * 2,
+      drift: new THREE.Vector3((Math.random() - 0.5) * 1.4, 0, (Math.random() - 0.5) * 1.4)
+    });
+  }
+  // scorch mark on the surface
+  if (ground) {
+    const m = new THREE.Mesh(
+      new THREE.CircleGeometry(4.5, 48),
+      new THREE.MeshBasicMaterial({ map: scorchMap(), transparent: true, opacity: 0, depthWrite: false })
+    );
+    m.rotation.x = -Math.PI / 2;
+    m.position.set(0, -pos.y + 0.03, 0);
+    add(m, { kind: 'scorch', life: 14 });
+  }
+
+  const fx = { group, particles, age: 0, duration: 6, reason: failureReason, done: false };
+  if (!scene.userData.explosions) scene.userData.explosions = [];
+  scene.userData.explosions.push(fx);
+  return fx;
+}
+
+/** Advance every active explosion in a scene and dispose finished ones. */
+export function updateExplosions(scene, dt) {
+  const list = scene?.userData?.explosions;
+  if (!list || !list.length) return;
+  for (let i = list.length - 1; i >= 0; i--) {
+    const fx = list[i];
+    fx.age += dt;
+    for (const p of fx.particles) {
+      p.age += dt;
+      const u = clamp(p.age / p.life, 0, 1);
+      if (u >= 1) { p.mesh.visible = false; continue; }
+      if (p.kind === 'fire') {
+        p.mesh.scale.setScalar(p.from + (p.to - p.from) * Math.sqrt(u));
+        p.mesh.material.opacity = (1 - u) * p.alpha;
+        p.mesh.material.color.copy(p.c0).lerp(p.c1, Math.min(1, u * 1.6));
+      } else if (p.kind === 'shock') {
+        p.mesh.scale.setScalar(1 + u * p.to);
+        p.mesh.material.opacity = (1 - u) * 0.7;
+      } else if (p.kind === 'debris') {
+        p.vel.y -= p.gravity * dt;
+        p.mesh.position.addScaledVector(p.vel, dt);
+        p.mesh.rotation.x += p.spin.x * dt;
+        p.mesh.rotation.y += p.spin.y * dt;
+        p.mesh.rotation.z += p.spin.z * dt;
+        p.mesh.material.transparent = u > 0.65;
+        p.mesh.material.opacity = u > 0.65 ? (1 - u) / 0.35 : 1;
+      } else if (p.kind === 'smoke') {
+        p.mesh.position.y += p.rise * dt;
+        p.mesh.position.addScaledVector(p.drift, dt);
+        p.mesh.scale.setScalar(p.from + (p.to - p.from) * u);
+        p.mesh.material.opacity = 0.45 * (1 - u);
+      } else if (p.kind === 'scorch') {
+        p.mesh.material.opacity = Math.min(u * 6, 0.9) * (u > 0.75 ? 1 - (u - 0.75) / 0.25 : 1);
+      }
+    }
+    fx.particles = fx.particles.filter((p) => {
+      if (p.age < p.life) return true;
+      p.mesh.removeFromParent();
+      p.mesh.geometry?.dispose?.();
+      if (p.mesh.material?.map && !fxTextureCache.has('smoke')) p.mesh.material.map.dispose?.();
+      p.mesh.material?.dispose?.();
+      return false;
+    });
+    if (fx.age > fx.duration && !fx.particles.length) {
+      scene.remove(fx.group);
+      fx.done = true;
+      list.splice(i, 1);
+    }
+  }
+}
+
+/** Remove every explosion effect (used when the arena/scene is reset). */
+export function clearExplosions(scene) {
+  const list = scene?.userData?.explosions;
+  if (!list) return;
+  for (const fx of list) {
+    scene.remove(fx.group);
+    fx.group.traverse((o) => { o.geometry?.dispose?.(); o.material?.dispose?.(); });
+  }
+  list.length = 0;
+}
 
 /* -------------------------------------------------------------- rocket */
 /**
@@ -391,7 +772,7 @@ const BUILDERS = { nose: buildNose, pod: buildPod, tank: buildTank, decoupler: b
  * userData: { height, radius, flames, enginePositions, lights }
  */
 export function createRocket(parts, engineCfg, opts = {}) {
-  const { withFlames = true, external = true } = opts;
+  const { withFlames = true, external = true, teamName = '' } = opts;
   const group = new THREE.Group();
   const flames = [];
   const enginePositions = [];
@@ -410,6 +791,14 @@ export function createRocket(parts, engineCfg, opts = {}) {
     g.userData.partType = part.type;
     group.add(g);
     maxRadius = Math.max(maxRadius, def.radius * (part.type === 'engine' ? clamp(engineCfg?.scale || 1, 0.5, 1.5) : 1));
+
+    // Team name decal along the hull of tanks and the command pod.
+    if (part.type === 'tank' || part.type === 'pod') {
+      const decalH = part.type === 'tank' ? Math.min(def.height * 0.72, 3.9) : Math.min(def.height * 0.62, 1.5);
+      const decal = createTeamDecal(teamName, def.radius + 0.012, decalH);
+      decal.position.y = def.height / 2;
+      g.add(decal);
+    }
 
     if (part.type === 'engine' && withFlames) {
       const flame = createFlame(engineCfg?.scale || 1);
@@ -442,7 +831,10 @@ export function createRocket(parts, engineCfg, opts = {}) {
   group.userData.flames = flames;
   group.userData.enginePositions = enginePositions;
   group.traverse((o) => {
-    if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; }
+    if (!o.isMesh) return;
+    if (o.userData.teamDecal) { o.castShadow = false; o.receiveShadow = false; return; }
+    o.castShadow = true;
+    o.receiveShadow = true;
   });
   return group;
 }
