@@ -241,6 +241,15 @@
                 </div>
                 <button class="icon-btn" id="judgeFailureClose" aria-label="Dismiss alert"><i data-lucide="x"></i></button>
               </div>
+              <div class="countdown-overlay is-hidden" id="countdownOverlay" role="status" aria-live="assertive">
+                <div class="countdown-digits" id="countdownDigits">10</div>
+                <div class="countdown-status" id="countdownStatus">SYSTEMS CHECK &amp; FUEL PRESSURIZATION</div>
+                <div class="countdown-sub" id="countdownSub">T−10 s</div>
+                <button class="btn btn-danger btn-sm countdown-abort" id="countdownAbort" type="button">
+                  <i data-lucide="x"></i><span>Abort Countdown</span>
+                </button>
+              </div>
+
               <div class="arena-placeholder" id="arenaPlaceholder">
                 <div>
                   <i data-lucide="orbit"></i>

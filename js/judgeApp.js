@@ -11,9 +11,10 @@ import {
 import {
   createRocket, createCelestialBody, createStars, createLaunchPad, disposeObject,
   updateRocketFX, updateTeamDecal, createSatellite, updateSatelliteDeploy,
-  triggerExplosion, updateExplosions, clearExplosions
+  triggerExplosion, updateExplosions, clearExplosions, triggerLaunchFX
 } from './modelLoader.js';
 import { playExplosion, toggleMuted, isMuted } from './sfx.js';
+import { Countdown } from './countdown.js';
 import { createHeadlessWorkspace, makeRunner, starterProgram } from './blocklySetup.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -39,6 +40,8 @@ const state = {
 
 let arenaView = null;
 let idCounter = 0;
+let judgeCountdown = null;
+let pendingJudgeRun = null;
 
 /* ------------------------------------------------------------- draft save */
 const DRAFT_KEY = 'of.draft.judge';
@@ -850,23 +853,54 @@ function setBusy(busy) {
   $('#submissionInput').disabled = busy;
 }
 
+function initCountdown() {
+  const root = $('#countdownOverlay');
+  if (!root) return;
+  judgeCountdown = new Countdown(root, {
+    onLiftoff: () => {
+      if (arenaView) triggerLaunchFX(arenaView.scene, arenaView.anchor.position.clone(), { reason: 'liftoff' });
+    },
+    onComplete: () => beginJudgeRun(),
+    onAbort: (silent) => {
+      pendingJudgeRun = null;
+      setBusy(false);
+      setEvalStatus('Idle · select a team');
+      arenaView?.setCameraMode('follow');
+      if (!silent) toast('Countdown aborted.', '');
+    }
+  });
+}
+
 function startSelectedRun() {
   const team = getSelectedTeam();
-  if (!team || state.evaluating) return;
+  if (!team || state.evaluating || judgeCountdown?.isActive) return;
   if (state.sim?.isFlying) { toast('A flight is already running.', 'bad'); return; }
 
   const stats = buildRocketStats(team.parts, team.engine, state.mission);
   team.stats = stats;
+  $('#arenaPlaceholder').classList.add('is-hidden');
+  arenaView.setTeam(team);
+  setBusy(true);
+  setEvalStatus(`Countdown · ${team.team}`, true);
+  arenaView.setCameraMode('pad');
+  pendingJudgeRun = { team, stats };
+  judgeCountdown.start();
+}
+
+/** Runs at T-0, after the judge countdown finishes. */
+function beginJudgeRun() {
+  const run = pendingJudgeRun;
+  pendingJudgeRun = null;
+  if (!run || !state.evaluating) return;
+  const { team, stats } = run;
   state.runStats = stats;
   state.runTeam = team;
   state.runFinalized = false;
   state.runAnimated = true;
   state.sim = new FlightSim(state.mission, stats);
   state.runner = makeRunner(createHeadlessWorkspace(team.program), state.sim);
-  setBusy(true);
   setEvalStatus(`Running ${team.team}…`, true);
-  $('#arenaPlaceholder').classList.add('is-hidden');
-  arenaView.setTeam(team);
+  arenaView.setCameraMode('follow');
   state.sim.launch();
   state.runner.start();
   updateArenaHud();
@@ -1186,6 +1220,7 @@ function init() {
   bindMissionActions();
   arenaView = new ArenaView($('#judgeCanvas'));
   arenaView.setDestination(state.mission.destination);
+  initCountdown();
   bindTeams();
   renderTeams();
   renderLeaderboard();

@@ -27,35 +27,48 @@ function context() {
   return ctx;
 }
 
+/* ------------------------------------------------------------- helpers */
+function tone(ac, at, freq, dur, type = 'sine', volume = 0.3) {
+  const osc = ac.createOscillator();
+  const gain = ac.createGain();
+  osc.type = type;
+  osc.frequency.setValueAtTime(freq, at);
+  gain.gain.setValueAtTime(0.0001, at);
+  gain.gain.exponentialRampToValueAtTime(volume, at + 0.012);
+  gain.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+  osc.connect(gain).connect(ac.destination);
+  osc.start(at);
+  osc.stop(at + dur + 0.02);
+}
+
+function noiseRumble(ac, at, dur, { from = 1800, to = 90, volume = 0.8, decay = 2.1 } = {}) {
+  const buffer = ac.createBuffer(1, Math.floor(ac.sampleRate * dur), ac.sampleRate);
+  const data = buffer.getChannelData(0);
+  for (let i = 0; i < data.length; i++) {
+    const t = i / ac.sampleRate;
+    data[i] = (Math.random() * 2 - 1) * Math.exp(-t * decay);
+  }
+  const noise = ac.createBufferSource();
+  noise.buffer = buffer;
+  const lp = ac.createBiquadFilter();
+  lp.type = 'lowpass';
+  lp.frequency.setValueAtTime(from, at);
+  lp.frequency.exponentialRampToValueAtTime(to, at + dur);
+  const gain = ac.createGain();
+  gain.gain.setValueAtTime(volume, at);
+  gain.gain.exponentialRampToValueAtTime(0.001, at + dur);
+  noise.connect(lp).connect(gain).connect(ac.destination);
+  noise.start(at);
+  noise.stop(at + dur);
+}
+
 /** Low rumble + filtered noise burst, fully synthesized. */
 export function playExplosion() {
   if (muted) return;
   const ac = context();
   if (!ac) return;
   const now = ac.currentTime;
-  const dur = 1.9;
-
-  // Noise burst through a descending low-pass sweep.
-  const buffer = ac.createBuffer(1, Math.floor(ac.sampleRate * dur), ac.sampleRate);
-  const data = buffer.getChannelData(0);
-  for (let i = 0; i < data.length; i++) {
-    const t = i / ac.sampleRate;
-    data[i] = (Math.random() * 2 - 1) * Math.exp(-t * 2.1);
-  }
-  const noise = ac.createBufferSource();
-  noise.buffer = buffer;
-  const lp = ac.createBiquadFilter();
-  lp.type = 'lowpass';
-  lp.frequency.setValueAtTime(1800, now);
-  lp.frequency.exponentialRampToValueAtTime(90, now + dur);
-  const ng = ac.createGain();
-  ng.gain.setValueAtTime(0.85, now);
-  ng.gain.exponentialRampToValueAtTime(0.001, now + dur);
-  noise.connect(lp).connect(ng).connect(ac.destination);
-  noise.start(now);
-  noise.stop(now + dur);
-
-  // Sub-bass thump.
+  noiseRumble(ac, now, 1.9, { from: 1800, to: 90, volume: 0.85, decay: 2.1 });
   const osc = ac.createOscillator();
   osc.type = 'sine';
   osc.frequency.setValueAtTime(78, now);
@@ -66,4 +79,31 @@ export function playExplosion() {
   osc.connect(og).connect(ac.destination);
   osc.start(now);
   osc.stop(now + 0.9);
+}
+
+/**
+ * Launch countdown cue.
+ *  10…4 → crisp 880 Hz telemetry beep (0.12 s)
+ *   3…1 → urgent double 1100 Hz accent (0.18 s)
+ *     0 → 1320 Hz liftoff chime + ignition rumble
+ */
+export function playCountdownTone(count, mutedOverride = false) {
+  if (muted || mutedOverride) return;
+  const ac = context();
+  if (!ac) return;
+  const now = ac.currentTime;
+  const n = Number(count);
+
+  if (n <= 0) {
+    tone(ac, now, 1320, 0.35, 'triangle', 0.32);
+    tone(ac, now + 0.05, 660, 0.4, 'sine', 0.18);
+    noiseRumble(ac, now, 2.4, { from: 700, to: 60, volume: 0.55, decay: 1.2 });
+    return;
+  }
+  if (n <= 3) {
+    tone(ac, now, 1100, 0.18, 'square', 0.22);
+    tone(ac, now + 0.2, 1100, 0.12, 'square', 0.16);
+    return;
+  }
+  tone(ac, now, 880, 0.12, 'sine', 0.26);
 }

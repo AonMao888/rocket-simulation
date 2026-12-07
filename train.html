@@ -304,6 +304,15 @@
           </div>
         </div>
 
+        <div class="countdown-overlay is-hidden" id="countdownOverlay" role="status" aria-live="assertive">
+          <div class="countdown-digits" id="countdownDigits">10</div>
+          <div class="countdown-status" id="countdownStatus">SYSTEMS CHECK &amp; FUEL PRESSURIZATION</div>
+          <div class="countdown-sub" id="countdownSub">T−10 s</div>
+          <button class="btn btn-danger btn-sm countdown-abort" id="countdownAbort" type="button">
+            <i data-lucide="x"></i><span>Abort Countdown</span>
+          </button>
+        </div>
+
         <div class="failure-banner is-hidden" id="failureBanner" role="alert">
           <div class="fb-icon"><i data-lucide="triangle-alert"></i></div>
           <div class="fb-body">

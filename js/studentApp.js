@@ -12,9 +12,10 @@ import {
 import {
   createRocket, createCelestialBody, createStars, createLaunchPad, createGroundGrid,
   disposeObject, updateRocketFX, PALETTE, updateTeamDecal, createSatellite, updateSatelliteDeploy,
-  triggerExplosion, updateExplosions, clearExplosions
+  triggerExplosion, updateExplosions, clearExplosions, triggerLaunchFX
 } from './modelLoader.js';
 import { playExplosion, toggleMuted, isMuted } from './sfx.js';
+import { Countdown } from './countdown.js';
 import {
   createWorkspace, createHeadlessWorkspace, starterProgram, makeRunner,
   serializeWorkspace, workspaceXml, resizeWorkspace, loadProgram
@@ -48,6 +49,8 @@ let flightView = null;
 let lastFrameTime = 0;
 let rebuildTimer = null;
 let flightLoopToken = 0;
+let launchCountdown = null;
+let pendingLaunchStats = null;
 
 /* Drag-and-drop state for the VAB. */
 const PART_DRAG_MIME = 'application/x-orbital-forge-part';
@@ -1359,6 +1362,7 @@ function setMode(mode, opts = {}) {
     }
     startFlightLoop();
   } else {
+    launchCountdown?.abort(true);
     stopFlightLoop();
   }
   refreshIcons();
@@ -1398,7 +1402,25 @@ function prepareFlightScene() {
 }
 
 /* =================================================================== launch */
+function initCountdown() {
+  const root = $('#countdownOverlay');
+  if (!root) return;
+  launchCountdown = new Countdown(root, {
+    onLiftoff: () => {
+      if (flightView) triggerLaunchFX(flightView.scene, flightView.rocketAnchor.position.clone(), { reason: 'liftoff' });
+    },
+    onComplete: () => beginFlight(),
+    onAbort: (silent) => {
+      pendingLaunchStats = null;
+      flightView?.setCameraMode('follow');
+      if (!silent) toast('Countdown aborted.', '');
+      updateHud();
+    }
+  });
+}
+
 function startFlight() {
+  if (launchCountdown?.isActive) return;
   const stats = updateStatsUi();
   if (!stats.stages.some((s) => s.engines > 0)) {
     toast('No engine installed — add one in the VAB first.', 'bad');
@@ -1413,8 +1435,21 @@ function startFlight() {
   flightView.setWorld('earth');
   flightView.rocketAnchor.position.set(0, BODY_RADIUS + 0.45, 0);
   flightView.rocket.rotation.set(0, Math.PI * 0.1, 0);
-  flightView.setCameraMode('follow');
-  flightView.snapCamera('follow');
+  flightView.snapCamera('pad');
+
+  $('#resultOverlay').classList.add('is-hidden');
+  $('#failureBanner')?.classList.add('is-hidden');
+  clearExplosions(flightView.scene);
+
+  pendingLaunchStats = stats;
+  launchCountdown.start();
+}
+
+/** Runs at T-0, after the countdown overlay finishes. */
+function beginFlight() {
+  const stats = pendingLaunchStats || updateStatsUi();
+  pendingLaunchStats = null;
+  flightView?.setCameraMode('follow');
 
   const sim = new FlightSim(state.mission, stats);
   sim.partsInfo = state.parts;
@@ -1426,10 +1461,6 @@ function startFlight() {
   state.resultShown = false;
   state.lastScore = null;
   lastLogKey = '';
-  $('#resultOverlay').classList.add('is-hidden');
-  $('#failureBanner')?.classList.add('is-hidden');
-  clearExplosions(flightView.scene);
-
   runner.start();
   sim.launch();
   updateHud();
@@ -1471,6 +1502,7 @@ function onFlightFinished() {
 }
 
 function resetFlight() {
+  launchCountdown?.abort(true);
   if (state.runner) { state.runner.abort(); state.runner = null; }
   state.sim = null;
   state.resultShown = false;
@@ -1515,7 +1547,7 @@ function updateHud() {
   $('#progressLabel').textContent = `${Math.round(progress * 100)}%`;
   $('#missionClock').textContent = `T+${fmtClock(sim ? sim.t : 0)}`;
 
-  $('#launchBtn').disabled = !!flying;
+  $('#launchBtn').disabled = !!flying || !!launchCountdown?.isActive;
   $('#abortBtn').disabled = !flying;
 
   if (sim) {
@@ -1865,6 +1897,7 @@ function init() {
   vabView = new VabView($('#vabCanvas'));
 
   bindEvents();
+  initCountdown();
   updateStatsUi();
   vabView.setRocket(state.parts, state.engine, state.team);
   vabView.setTargetPlanet(state.mission.destination);

@@ -830,6 +830,50 @@ export function updateExplosions(scene, dt) {
   }
 }
 
+/**
+ * Pad exhaust at ignition: flames + billowing smoke under the nozzles.
+ * Uses the same particle updater as the explosions (no debris/shockwave).
+ */
+export function triggerLaunchFX(scene, position, opts = {}) {
+  if (!scene) return null;
+  const pos = position?.isVector3 ? position.clone() : new THREE.Vector3(position?.x || 0, position?.y || 0, position?.z || 0);
+  const group = new THREE.Group();
+  group.position.copy(pos);
+  scene.add(group);
+
+  const particles = [];
+  const add = (mesh, data) => { group.add(mesh); particles.push({ mesh, age: 0, ...data }); };
+
+  for (let i = 0; i < 7; i++) {
+    const a = (i / 7) * Math.PI * 2;
+    const m = fireball(i % 2 ? 0xffd166 : 0xff7b21, 0.9, 0.9);
+    m.position.set(Math.cos(a) * 0.8, -0.5, Math.sin(a) * 0.8);
+    add(m, {
+      kind: 'fire', life: 0.7 + i * 0.05, from: 0.5, to: 3.4, alpha: 0.85,
+      c0: new THREE.Color(0xffe08a), c1: new THREE.Color(0xff4d1a)
+    });
+  }
+  for (let i = 0; i < 12; i++) {
+    const sprite = new THREE.Sprite(new THREE.SpriteMaterial({
+      map: smokeMap(), color: 0xcfd8e3, transparent: true, opacity: 0.55, depthWrite: false
+    }));
+    const a = Math.random() * Math.PI * 2;
+    const r = Math.random() * 2.2;
+    sprite.position.set(Math.cos(a) * r, -0.3, Math.sin(a) * r);
+    add(sprite, {
+      kind: 'smoke', life: 2.6 + Math.random() * 2,
+      from: 1.2 + Math.random(), to: 5 + Math.random() * 3,
+      rise: 1.6 + Math.random() * 1.2,
+      drift: new THREE.Vector3((Math.random() - 0.5) * 2.6, 0, (Math.random() - 0.5) * 2.6)
+    });
+  }
+
+  const fx = { group, particles, age: 0, duration: 4.5, reason: opts.reason || 'liftoff', done: false };
+  if (!scene.userData.explosions) scene.userData.explosions = [];
+  scene.userData.explosions.push(fx);
+  return fx;
+}
+
 /** Remove every explosion effect (used when the arena/scene is reset). */
 export function clearExplosions(scene) {
   const list = scene?.userData?.explosions;
