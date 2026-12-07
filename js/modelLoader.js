@@ -239,6 +239,79 @@ function buildPod() {
   return g;
 }
 
+/* --------------------------------------------------------- flag decal */
+/* The local ./assets file is preferred for offline halls, then the online
+   source, and finally a procedural canvas so the decal is never black. */
+const FLAG_SOURCES = [
+  './assets/flag.svg',
+  './assets/flag.png',
+  'https://upload.wikimedia.org/wikipedia/commons/6/68/Flag_of_Shan_State.svg'
+];
+let flagTexture = null;
+
+function drawFallbackFlag() {
+  const c = document.createElement('canvas');
+  c.width = 900;
+  c.height = 600;
+  const ctx = c.getContext('2d');
+  const h = c.height / 3;
+  ctx.fillStyle = '#F5D033'; ctx.fillRect(0, 0, c.width, h);
+  ctx.fillStyle = '#009E49'; ctx.fillRect(0, h, c.width, h);
+  ctx.fillStyle = '#EA2839'; ctx.fillRect(0, h * 2, c.width, h);
+  ctx.beginPath();
+  ctx.arc(c.width / 2, c.height / 2, c.height * 0.25, 0, Math.PI * 2);
+  ctx.fillStyle = '#FFFFFF';
+  ctx.fill();
+  return c;
+}
+
+/** Shared flag texture (starts as the canvas fallback, upgrades async). */
+export function getFlagTexture() {
+  if (flagTexture) return flagTexture;
+  const tex = new THREE.CanvasTexture(drawFallbackFlag());
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  flagTexture = tex;
+
+  const loader = new THREE.TextureLoader();
+  loader.setCrossOrigin('anonymous');
+  const trySource = (i) => {
+    if (i >= FLAG_SOURCES.length) return;
+    loader.load(
+      FLAG_SOURCES[i],
+      (loaded) => {
+        loaded.colorSpace = THREE.SRGBColorSpace;
+        loaded.anisotropy = 8;
+        tex.image = loaded.image;
+        tex.needsUpdate = true;
+      },
+      undefined,
+      () => trySource(i + 1)
+    );
+  };
+  trySource(0);
+  return tex;
+}
+
+/** Curved flag emblem that hugs the cylindrical hull (+5 mm offset). */
+function buildFlagDecal(centerAngle = 0) {
+  const radius = 1.005; // 5 mm above the 1.0 m tank hull
+  const arc = 0.7;
+  const height = 0.47;
+  const decal = new THREE.Mesh(
+    new THREE.CylinderGeometry(radius, radius, height, 32, 1, true, centerAngle - arc / 2, arc),
+    new THREE.MeshBasicMaterial({
+      map: getFlagTexture(), transparent: true, side: THREE.DoubleSide, depthWrite: false
+    })
+  );
+  decal.castShadow = false;
+  decal.receiveShadow = false;
+  decal.renderOrder = 2;
+  decal.userData.flagDecal = true;
+  decal.userData.keep = true;
+  return decal;
+}
+
 function buildTank() {
   const g = new THREE.Group();
   const h = PART_DEFS.tank.height;
@@ -266,13 +339,15 @@ function buildTank() {
   const conduit = mesh(new THREE.BoxGeometry(0.12, h - 1.2, 0.12), M(PALETTE.steel, 0.85, 0.32));
   conduit.position.set(0.98, h / 2, 0);
   g.add(conduit);
-  // flag decal
-  const flag = mesh(new THREE.BoxGeometry(0.5, 0.3, 0.02), basic(0x2b6cff));
-  flag.position.set(0.0, 4.55, 1.0);
+  // Curved flag emblem beside the vertical team-name decal.
+  // Team name spans ±(π·0.18) around the front (+Z); place the flag just
+  // past its right edge with a small gap so the two never overlap.
+  const TEAM_HALF_ARC = Math.PI * 0.18;
+  const FLAG_HALF_ARC = 0.35;
+  const FLAG_GAP = 0.12;
+  const flag = buildFlagDecal(TEAM_HALF_ARC + FLAG_GAP + FLAG_HALF_ARC);
+  flag.position.y = 4.35;
   g.add(flag);
-  const flag2 = mesh(new THREE.BoxGeometry(0.5, 0.1, 0.022), basic(0xff5f7e));
-  flag2.position.set(0, 4.63, 1.02);
-  g.add(flag2);
   return g;
 }
 
@@ -832,7 +907,7 @@ export function createRocket(parts, engineCfg, opts = {}) {
   group.userData.enginePositions = enginePositions;
   group.traverse((o) => {
     if (!o.isMesh) return;
-    if (o.userData.teamDecal) { o.castShadow = false; o.receiveShadow = false; return; }
+    if (o.userData.teamDecal || o.userData.flagDecal) { o.castShadow = false; o.receiveShadow = false; return; }
     o.castShadow = true;
     o.receiveShadow = true;
   });

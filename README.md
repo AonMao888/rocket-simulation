@@ -182,6 +182,8 @@ reaching the default 100 km orbit with roughly 13% propellant remaining.
 ├── judge.html            Mission room, imports, arena, leaderboard
 ├── css/
 │   └── styles.css        Theme, layout, HUD, responsive rules (all custom CSS)
+├── assets/
+│   └── flag.svg          Flag emblem decal (fallback chain in modelLoader.js)
 ├── fonts/
 │   └── GreatHorKham Yangon.ttf   Myanmar font for the language switch
 ├── js/

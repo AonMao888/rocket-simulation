@@ -123,7 +123,7 @@ input, select, textarea { font-family: inherit; }
 .brand-mark svg { width: 21px; height: 21px; }
 .brand-text { display: flex; flex-direction: column; line-height: 1.06; }
 .brand-text b { font-size: 19px; letter-spacing: 0.22em; font-weight: 700; }
-.brand-text span { font-family: var(--font-mono); font-size: 10px; letter-spacing: 0.24em; color: var(--faint); }
+.brand-text span { font-family: var(--font-mono); font-size: 10px; letter-spacing: 0.2em; color: var(--faint); margin-top: 3px;}
 .topbar .spacer { flex: 1; }
 
 /* primary top-bar navigation (replaces the old utility classes) */
@@ -1935,10 +1935,10 @@ html[lang="my"] .toc-link { line-height: 1.8; }
   box-shadow: var(--shadow);
 }
 .modal-head { display: flex; align-items: center; gap: 9px; margin-bottom: 10px; }
-.modal-head svg { width: 18px; height: 18px; color: var(--amber); }
-.modal-head h3 { font-size: 16px; }
-.modal-card p { color: var(--muted); font-size: 12.5px; line-height: 1.55; }
-.modal-card .modal-sub { margin-top: 4px; color: var(--faint); font-family: var(--font-mono); font-size: 9.5px; }
+.modal-head svg { width: 19px; height: 19px; color: var(--amber); }
+.modal-head h3 { font-size: 19px; }
+.modal-card p { color: var(--muted); font-size: 12.9px; line-height: 1.55; }
+.modal-card .modal-sub { margin-top: 4px; color: var(--faint); font-family: var(--font-mono); font-size: 11px; }
 .modal-card .input { margin-top: 12px; width: 100%; }
 .modal-actions { display: flex; gap: 8px; margin-top: 14px; }
 .modal-actions .btn { flex: 1; }

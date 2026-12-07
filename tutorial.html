@@ -91,6 +91,13 @@
           <div class="toc-group-label">F · Reference</div>
           <a class="toc-link" href="#glossary"><span class="n">20</span>Glossary</a>
         </div>
+        <div class="toc-group">
+          <div class="toc-group-label">G · Worked Example</div>
+          <a class="toc-link" href="#saturn-example"><span class="n">21</span>Saturn Orbit &amp; Earth Return</a>
+          <a class="toc-link sub" href="#saturn-rocket">Rocket assembly</a>
+          <a class="toc-link sub" href="#saturn-program">Flight program</a>
+          <a class="toc-link sub" href="#saturn-return">Return &amp; re-entry</a>
+        </div>
       </nav>
     </aside>
 
@@ -1006,6 +1013,113 @@ log splashdown</div>
           </table>
         </div>
         <div class="tut-anchor-note"><i data-lucide="link"></i> Deep links: tutorial.html#vab-guide · #blockly-guide · #launch-guide · #judge-guide</div>
+      </section>
+
+      <!-- ============================================= G · SATURN EXAMPLE -->
+      <section class="tut-section" id="saturn-example">
+        <div class="tut-sec-head"><span class="tut-let">G</span><h2>Saturn orbit &amp; Earth return</h2></div>
+        <p class="tut-sec-sub">A complete round-trip worked example: assemble a heavy multi-stage rocket, fly to Saturn, capture into orbit, burn back and survive Earth re-entry.</p>
+
+        <div class="tut-sub" id="saturn-overview">
+          <h3><i data-lucide="orbit"></i> Mission overview &amp; physics challenge</h3>
+          <div class="tut-grid">
+            <div class="tut-card">
+              <h4><i data-lucide="route"></i> Massive distance &amp; Δv</h4>
+              <p>Saturn is about 1.4 billion km away. You need a multi-stage heavy rocket to escape Earth, cruise, capture into Saturn orbit and burn back toward Earth.</p>
+            </div>
+            <div class="tut-card">
+              <h4><i data-lucide="weight"></i> Thick atmosphere &amp; high gravity</h4>
+              <p>Saturn pulls at 10.44 m/s² under 140 kPa of pressure. Stay in a high orbit instead of dipping into the dense atmosphere, and use high-efficiency vacuum upper stages.</p>
+            </div>
+            <div class="tut-card">
+              <h4><i data-lucide="flame"></i> High-speed Earth re-entry</h4>
+              <p>Coming back from Saturn means hitting Earth's atmosphere at very high speed, so a Heat Shield and a Parachute are mandatory to avoid thermal burn-up.</p>
+            </div>
+          </div>
+          <div class="tut-callout warn">
+            <i data-lucide="triangle-alert"></i>
+            <div>Never dive into Saturn's lower atmosphere: 140 kPa at 10.44 m/s² will crush the vehicle. Aim for orbit, not the surface.</div>
+          </div>
+        </div>
+
+        <div class="tut-sub" id="saturn-rocket">
+          <h3><i data-lucide="layers"></i> Step 1 · Multi-stage rocket assembly</h3>
+          <p class="tut-hint">The table reads top → bottom like the rocket on the pad; the VAB stack list shows the same parts bottom → top.</p>
+          <div class="tut-table-wrap">
+            <table class="tut-table">
+              <thead><tr><th>#</th><th>Part</th><th>Why</th></tr></thead>
+              <tbody>
+                <tr><td class="num">1</td><td><b>Parachute + Nose Cone</b></td><td>Top recovery system for the Earth landing.</td></tr>
+                <tr><td class="num">2</td><td><b>Command Pod</b></td><td>Crew capsule carrying your team-name decal.</td></tr>
+                <tr><td class="num">3</td><td><b>Heat Shield</b></td><td>Mounted directly under the pod to survive Earth re-entry.</td></tr>
+                <tr><td class="num">4</td><td><b>Upper Stage Tank (Hydrolox) + Vacuum Bell / Aerospike Engine</b></td><td>Saturn orbit insertion and the return burn.</td></tr>
+                <tr><td class="num">5</td><td><b>Interstage Decoupler</b></td><td>Separates the empty booster after the Earth ascent.</td></tr>
+                <tr><td class="num">6</td><td><b>Heavy First-Stage Booster Tank (Kerolox) + High-Thrust Engine</b></td><td>Keeps TWR above 1.3 for a heavy liftoff.</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="tut-callout tip">
+            <i data-lucide="lightbulb"></i>
+            <div>Place the Heat Shield directly under the Command Pod: the simulator checks that exact position during Earth re-entry.</div>
+          </div>
+        </div>
+
+        <div class="tut-sub" id="saturn-program">
+          <h3><i data-lucide="code"></i> Step 2 · Blockly flight program</h3>
+          <p class="tut-hint">Use time warp 20×–100× during the long cruise, and drop to 1× for staging and re-entry.</p>
+
+          <h4 class="example-title"><i data-lucide="rocket"></i> Phase 1 · Liftoff &amp; stage separation</h4>
+          <div class="recipe">
+            <div class="recipe-step"><span class="rn">1</span><div class="rc"><span class="blk blk-flight">set throttle to 100 %</span></div></div>
+            <div class="recipe-step"><span class="rn">2</span><div class="rc"><span class="blk blk-flight">set heading towards</span><small>target planet</small></div></div>
+            <div class="recipe-step"><span class="rn">3</span><div class="rc"><span class="blk blk-flight">wait until fuel (%) &lt; 5</span></div></div>
+            <div class="recipe-step"><span class="rn">4</span><div class="rc"><span class="blk blk-flight">set throttle to 0 %</span></div></div>
+            <div class="recipe-step"><span class="rn">5</span><div class="rc"><span class="blk blk-flight">activate next stage</span><small>drops the empty booster</small></div></div>
+            <div class="recipe-step"><span class="rn">6</span><div class="rc"><span class="blk blk-flight">set throttle to 100 %</span></div></div>
+          </div>
+
+          <h4 class="example-title" style="margin-top:20px"><i data-lucide="telescope"></i> Phase 2 · Deep-space cruise &amp; Saturn orbit insertion</h4>
+          <div class="recipe">
+            <div class="recipe-step"><span class="rn">1</span><div class="rc"><span class="blk blk-flight">wait until distance to target (km) &lt; 1500</span></div></div>
+            <div class="recipe-step"><span class="rn">2</span><div class="rc"><span class="blk blk-flight">set throttle to 40 %</span><small>retrograde braking burn</small></div></div>
+            <div class="recipe-step"><span class="rn">3</span><div class="rc"><span class="blk blk-flight">wait until is in target orbit? = true</span></div></div>
+            <div class="recipe-step"><span class="rn">4</span><div class="rc"><span class="blk blk-flight">set throttle to 0 %</span></div></div>
+            <div class="recipe-step"><span class="rn">5</span><div class="rc"><span class="blk blk-flight">wait 5 seconds</span><small>orbit milestone check</small></div></div>
+          </div>
+          <div class="tut-callout tip">
+            <i data-lucide="timer"></i>
+            <div>The is in target orbit? sensor turns true inside the room's target-orbit window, so the judge's deployment zone is what you are aiming for.</div>
+          </div>
+        </div>
+
+        <div class="tut-sub" id="saturn-return">
+          <h3><i data-lucide="earth"></i> Step 3 · Return burn &amp; re-entry</h3>
+
+          <h4 class="example-title"><i data-lucide="undo-2"></i> Phase 3 · Return burn to Earth</h4>
+          <div class="recipe">
+            <div class="recipe-step"><span class="rn">1</span><div class="rc"><span class="blk blk-flight">set heading towards</span><small>Earth</small></div></div>
+            <div class="recipe-step"><span class="rn">2</span><div class="rc"><span class="blk blk-flight">set throttle to 100 %</span></div></div>
+            <div class="recipe-step"><span class="rn">3</span><div class="rc"><span class="blk blk-flight">wait until distance to Earth (km) &lt; 5000</span></div></div>
+            <div class="recipe-step"><span class="rn">4</span><div class="rc"><span class="blk blk-flight">set throttle to 0 %</span></div></div>
+          </div>
+
+          <h4 class="example-title" style="margin-top:20px"><i data-lucide="parachute"></i> Phase 4 · Atmospheric re-entry &amp; splashdown</h4>
+          <div class="recipe">
+            <div class="recipe-step"><span class="rn">1</span><div class="rc"><span class="blk blk-flight">activate next stage</span><small>jettison the empty upper stage</small></div></div>
+            <div class="recipe-step"><span class="rn">2</span><div class="rc"><span class="blk blk-flight">wait until altitude (m) &lt; 3000</span></div></div>
+            <div class="recipe-step"><span class="rn">3</span><div class="rc"><span class="blk blk-flight">deploy heat shield / parachute</span></div></div>
+            <div class="recipe-step"><span class="rn">4</span><div class="rc"><span class="blk blk-flight">wait until altitude (m) ≤ 0</span><small>touch down under 5 m/s</small></div></div>
+          </div>
+
+          <div class="tut-callout">
+            <i data-lucide="info"></i>
+            <div>Simulator note: the return Δv burn is flown automatically when you leave Saturn. Your program controls staging, the recovery system and the re-entry altitude.</div>
+          </div>
+          <div class="tut-callout tip">
+            <i data-lucide="shield-check"></i>
+            <div>With the heat shield and parachute deployed the capsule splashes down gently; without them the flight ends in a thermal burn-up or a crash landing.</div>
+          </div>
+        </div>
       </section>
     </main>
   </div>

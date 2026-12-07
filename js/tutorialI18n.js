@@ -225,6 +225,67 @@
     'set throttle to 0 %': 'throttle ကို 0% သတ်မှတ်',
     'wait until': 'စောင့်ရန် (အထိ)',
 
+    /* Saturn round-trip worked example */
+    'Saturn orbit & Earth return': 'စနေ ပတ်လမ်းနှင့် ကမ္ဘာသို့ ပြန်လည်ခြင်း',
+    'Saturn Orbit & Earth Return': 'စနေ ပတ်လမ်းနှင့် ကမ္ဘာသို့ ပြန်လည်ခြင်း',
+    'G · Worked Example': 'G · လေ့ကျင့်ခန်း နမူနာ',
+    'Rocket assembly': 'ဒုံးပျံ စုစည်းခြင်း',
+    'Flight program': 'ပျံသန်းမှု ပရိုဂရမ်',
+    'Return & re-entry': 'ပြန်လည်ခြင်းနှင့် လေထုပြန်ဝင်မှု',
+    'A complete round-trip worked example: assemble a heavy multi-stage rocket, fly to Saturn, capture into orbit, burn back and survive Earth re-entry.':
+      'အသွားအပြန် လေ့ကျင့်ခန်း အပြည့်အစုံ- လေးလံသော အဆင့်များစွာ ဒုံးပျံကို စုစည်းပါ၊ စနေသို့ ပျံသန်းပါ၊ ပတ်လမ်းထဲ ဝင်ပါ၊ ပြန်လည် လောင်ကျွမ်းပြီး ကမ္ဘာ့လေထု ပြန်ဝင်မှုကို ရှင်သန်ပါ။',
+    'Mission overview & physics challenge': 'မစ်ရှင် အကျဉ်းချုပ်နှင့် ရူပဗေဒ စိန်ခေါ်မှု',
+    'Massive distance & Δv': 'ကြီးမားသော အကွာအဝေးနှင့် Δv',
+    'Saturn is about 1.4 billion km away. You need a multi-stage heavy rocket to escape Earth, cruise, capture into Saturn orbit and burn back toward Earth.':
+      'စနေသည် ကီလိုမီတာ ၁.၄ ဘီလီယံခန့် ကွာဝေးသည်။ ကမ္ဘာမှ လွတ်ထွက်ရန်၊ ခရီးသွားရန်၊ စနေ ပတ်လမ်းထဲ ဝင်ရန်နှင့် ကမ္ဘာသို့ ပြန်လောင်ရန် အဆင့်များစွာ လေးလံသော ဒုံးပျံ လိုအပ်သည်။',
+    'Thick atmosphere & high gravity': 'ထူထပ်သော လေထုနှင့် ပြင်းထန်သော ဆွဲငင်အား',
+    'Saturn pulls at 10.44 m/s² under 140 kPa of pressure. Stay in a high orbit instead of dipping into the dense atmosphere, and use high-efficiency vacuum upper stages.':
+      'စနေသည် ၁၀.၄၄ m/s² ဆွဲငင်ပြီး ဖိအား ၁၄၀ kPa ရှိသည်။ ထူထပ်သော လေထုထဲ မဆင်းဘဲ မြင့်သော ပတ်လမ်းတွင် နေပါ၊ ထိရောက်မှုမြင့် လေဟာနယ် အပေါ်ပိုင်း အဆင့်များကို အသုံးပြုပါ။',
+    'High-speed Earth re-entry': 'မြန်နှုန်းမြင့် ကမ္ဘာ့လေထု ပြန်ဝင်မှု',
+    'Coming back from Saturn means hitting Earth\'s atmosphere at very high speed, so a Heat Shield and a Parachute are mandatory to avoid thermal burn-up.':
+      'စနေမှ ပြန်လာခြင်းက ကမ္ဘာ့လေထုထဲသို့ အလွန်မြန်သော အလျင်ဖြင့် ဝင်ရမည် ဖြစ်သောကြောင့် အပူလောင်မှု မဖြစ်ရန် အပူကာဒိုင်းနှင့် လေထီး မရှိမဖြစ် လိုအပ်သည်။',
+    'Never dive into Saturn\'s lower atmosphere: 140 kPa at 10.44 m/s² will crush the vehicle. Aim for orbit, not the surface.':
+      'စနေ၏ အောက်လေထုထဲ ဘယ်တော့မှ မဆင်းပါနှင့်- ၁၄၀ kPa နှင့် ၁၀.၄၄ m/s² က ယာဉ်ကို ကြေမွစေမည်။ မျက်နှာပြင်မဟုတ်ဘဲ ပတ်လမ်းကို ဦးတည်ပါ။',
+    'Step 1 · Multi-stage rocket assembly': 'အဆင့် ၁ · အဆင့်များစွာ ဒုံးပျံ စုစည်းခြင်း',
+    'The table reads top → bottom like the rocket on the pad; the VAB stack list shows the same parts bottom → top.':
+      'ဇယားကို ပြုတ်တင်စင်ပေါ်ရှိ ဒုံးပျံကဲ့သို့ အပေါ်မှ အောက်သို့ ဖတ်ပါ။ VAB အစုအပုံစာရင်းတွင်မူ အစိတ်အပိုင်းများကို အောက်မှ အပေါ်သို့ ပြသည်။',
+    'Part': 'အစိတ်အပိုင်း',
+    'Why': 'အကြောင်းရင်း',
+    'Parachute + Nose Cone': 'လေထီး + ဦးထိပ်',
+    'Top recovery system for the Earth landing.': 'ကမ္ဘာတွင် ဆင်းသက်ရန် အပေါ်ပိုင်း ပြန်လည်ထိန်းသိမ်းရေး စနစ်။',
+    'Command Pod': 'ကွန်မန့်ပေါ့',
+    'Crew capsule carrying your team-name decal.': 'သင့်အဖွဲ့အမည် ကပ်ပြားပါသော အမှုထမ်း ကက်ပ်ဆူး။',
+    'Mounted directly under the pod to survive Earth re-entry.': 'ကမ္ဘာ့လေထု ပြန်ဝင်မှုကို ရှင်သန်ရန် pod အောက်တွင် တိုက်ရိုက် တပ်ဆင်ထားသည်။',
+    'Upper Stage Tank (Hydrolox) + Vacuum Bell / Aerospike Engine': 'အပေါ်ပိုင်း အဆင့် တင့်ခ် (Hydrolox) + လေဟာနယ် ဘဲလ် / အာရိုစပိုက် အင်ဂျင်',
+    'Saturn orbit insertion and the return burn.': 'စနေ ပတ်လမ်း ဝင်ရောက်မှုနှင့် ပြန်လည် လောင်ကျွမ်းမှု။',
+    'Interstage Decoupler': 'အဆင့်ကြား ခွဲထုတ်စနစ်',
+    'Separates the empty booster after the Earth ascent.': 'ကမ္ဘာမှ တက်ပြီးနောက် ကုန်ဆုံးသွားသော booster ကို ခွဲထုတ်သည်။',
+    'Heavy First-Stage Booster Tank (Kerolox) + High-Thrust Engine': 'လေးလံသော ပထမအဆင့် booster တင့်ခ် (Kerolox) + တွန်းအားမြင့် အင်ဂျင်',
+    'Keeps TWR above 1.3 for a heavy liftoff.': 'လေးလံသော လွှတ်တင်မှုအတွက် TWR ကို ၁.၃ အထက် ထိန်းထားသည်။',
+    'Place the Heat Shield directly under the Command Pod: the simulator checks that exact position during Earth re-entry.':
+      'အပူကာဒိုင်းကို ကွန်မန့်ပေါ့ အောက်တွင် တိုက်ရိုက် ထားပါ- ကမ္ဘာ့လေထု ပြန်ဝင်စဉ် ထိုအနေအထားကို စမ်းသပ်စစ်ဆေးသည်။',
+    'Step 2 · Blockly flight program': 'အဆင့် ၂ · Blockly ပျံသန်းမှု ပရိုဂရမ်',
+    'Use time warp 20×–100× during the long cruise, and drop to 1× for staging and re-entry.':
+      'ရှည်လျားသော ခရီးအတွင်း အချိန်အရှိန် 20×–100× ကို အသုံးပြုပြီး အဆင့်ခွဲခြင်းနှင့် လေထုပြန်ဝင်မှုအတွက် 1× သို့ လျှော့ပါ။',
+    'Phase 1 · Liftoff & stage separation': 'အဆင့် ၁ · လွှတ်တင်ခြင်းနှင့် အဆင့်ခွဲခြင်း',
+    'target planet': 'ပစ်မှတ်ဂြိုဟ်',
+    'drops the empty booster': 'ကုန်ဆုံးသော booster ကို ချပစ်သည်',
+    'Phase 2 · Deep-space cruise & Saturn orbit insertion': 'အဆင့် ၂ · အာကာသ နက်ရှိုင်းခရီးနှင့် စနေ ပတ်လမ်းဝင်ရောက်မှု',
+    'retrograde braking burn': 'ပြန်လှန်ဘက် ဘရိတ်လောင်ကျွမ်းမှု',
+    'orbit milestone check': 'ပတ်လမ်း မှတ်တိုင် စစ်ဆေးမှု',
+    'The is in target orbit? sensor turns true inside the room\'s target-orbit window, so the judge\'s deployment zone is what you are aiming for.':
+      'is in target orbit? ဆင်ဆာသည် အခန်း၏ ပစ်မှတ်ပတ်လမ်း အတွင်းတွင် true ဖြစ်သည်။ ထို့ကြောင့် အကဲဖြတ်သူ သတ်မှတ်ထားသော အကွင်းအဝန်းကို ဦးတည်ရမည်။',
+    'Step 3 · Return burn & re-entry': 'အဆင့် ၃ · ပြန်လည်လောင်ကျွမ်းမှုနှင့် လေထုပြန်ဝင်မှု',
+    'Phase 3 · Return burn to Earth': 'အဆင့် ၃ · ကမ္ဘာသို့ ပြန်လည် လောင်ကျွမ်းမှု',
+    'Earth': 'ကမ္ဘာ',
+    'Phase 4 · Atmospheric re-entry & splashdown': 'အဆင့် ၄ · လေထုပြန်ဝင်မှုနှင့် ရေပြင်ဆင်းသက်မှု',
+    'jettison the empty upper stage': 'ကုန်ဆုံးသော အပေါ်ပိုင်းအဆင့်ကို စွန့်ပစ်သည်',
+    'touch down under 5 m/s': '၅ m/s အောက်ဖြင့် ဆင်းသက်သည်',
+    'Simulator note: the return Δv burn is flown automatically when you leave Saturn. Your program controls staging, the recovery system and the re-entry altitude.':
+      'သရုပ်ပြ မှတ်ချက်- စနေမှ ထွက်ခွာချိန်တွင် ပြန်လည် Δv လောင်ကျွမ်းမှုကို အလိုအလျောက် ပျံသန်းသည်။ သင့်ပရိုဂရမ်က အဆင့်ခွဲခြင်း၊ ပြန်လည်ထိန်းသိမ်းရေးစနစ်နှင့် လေထုပြန်ဝင်မှု အမြင့်ကို ထိန်းချုပ်သည်။',
+    'With the heat shield and parachute deployed the capsule splashes down gently; without them the flight ends in a thermal burn-up or a crash landing.':
+      'အပူကာဒိုင်းနှင့် လေထီး ဖြန့်ထားလျှင် ကက်ပ်ဆူးသည် ညင်သာစွာ ရေပြင်တွင် ဆင်းသက်မည်။ မရှိလျှင် အပူလောင်၍ သို့မဟုတ် ပြင်းထန်စွာ ဆင်းသက်၍ ပျံသန်းမှု ပြီးဆုံးမည်။',
+
     /* section E */
     'Judge console': 'အကဲဖြတ် ကွန်ဆိုးလ်',
     'The Judge Console authors the mission room, collects the field\'s submissions and runs the evaluation arena. Everything a team flies is re-simulated here.':
