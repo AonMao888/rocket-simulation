@@ -2309,3 +2309,122 @@ body.tour-open { overflow: hidden; }
 @media (max-width: 720px) {
   .resource-strip { grid-template-columns: 1fr 1fr; }
 }
+
+/* ============================================================= light theme */
+:root[data-theme="light"] {
+  --bg-0: #eef4f9;
+  --bg-1: #e7eff7;
+  --bg-2: #dde9f4;
+  --panel: rgba(255, 255, 255, 0.92);
+  --panel-solid: #ffffff;
+  --panel-2: #f2f7fc;
+  --line: rgba(12, 55, 85, 0.16);
+  --line-strong: rgba(12, 55, 85, 0.38);
+  --cyan: #0284c7;
+  --cyan-soft: #0b5f86;
+  --cyan-dim: #7dd3fc;
+  --teal: #0f9f7f;
+  --amber: #b45309;
+  --red: #dc2626;
+  --violet: #4f46e5;
+  --text: #0e2233;
+  --muted: #3d5a70;
+  --faint: #64809a;
+  --shadow: 0 24px 70px rgba(15, 40, 70, 0.18);
+}
+[data-theme="light"] body {
+  background:
+    radial-gradient(1200px 700px at 12% -8%, rgba(2, 132, 199, 0.1), transparent 60%),
+    radial-gradient(900px 600px at 100% 0%, rgba(79, 70, 229, 0.07), transparent 55%),
+    radial-gradient(700px 500px at 50% 110%, rgba(15, 159, 127, 0.07), transparent 60%),
+    var(--bg-0);
+}
+[data-theme="light"] body::before { opacity: 0.6; }
+[data-theme="light"] body::after { opacity: 0.15; }
+[data-theme="light"] ::selection { background: rgba(2, 132, 199, 0.2); color: #06121c; }
+[data-theme="light"] #starCanvas { opacity: 0.15 !important; }
+
+/* chrome + panels */
+[data-theme="light"] .topbar { background: rgba(255, 255, 255, 0.84); }
+[data-theme="light"] .mission-chip { background: rgba(255, 255, 255, 0.85); }
+[data-theme="light"] .team-field { background: rgba(255, 255, 255, 0.9); }
+[data-theme="light"] .icon-btn { background: rgba(255, 255, 255, 0.72); }
+[data-theme="light"] .btn-ghost { background: rgba(255, 255, 255, 0.55); }
+[data-theme="light"] .badge { background: rgba(2, 132, 199, 0.06); }
+[data-theme="light"] .mode-tab { color: var(--faint); }
+[data-theme="light"] .mode-tab.active { background: rgba(255, 255, 255, 0.8); color: var(--text); }
+[data-theme="light"] .parts-panel .panel-head,
+[data-theme="light"] .stats-panel .panel-head { background: var(--panel-solid); }
+[data-theme="light"] .section-label .line { background: var(--line); }
+
+/* VAB */
+[data-theme="light"] .catalog-btn { background: rgba(255, 255, 255, 0.75); }
+[data-theme="light"] .catalog-btn:hover { background: #ffffff; }
+[data-theme="light"] .stack-item { background: rgba(255, 255, 255, 0.8); }
+[data-theme="light"] .stack-item:hover { background: #ffffff; }
+[data-theme="light"] .stack-item.is-dragging { background: rgba(255, 255, 255, 0.45); }
+[data-theme="light"] .stack-empty { background: rgba(255, 255, 255, 0.45); }
+[data-theme="light"] .touch-drag-ghost { background: rgba(255, 255, 255, 0.96); color: var(--text); }
+[data-theme="light"] .seg { background: rgba(255, 255, 255, 0.7); }
+[data-theme="light"] .seg.active { background: rgba(2, 132, 199, 0.1); }
+[data-theme="light"] .bar { background: rgba(12, 55, 85, 0.1); }
+[data-theme="light"] .role-list li { color: var(--muted); }
+
+/* flight + arena result card */
+[data-theme="light"] .result-card { background: linear-gradient(170deg, #ffffff, #eef4f9); }
+[data-theme="light"] .result-grid div { background: rgba(255, 255, 255, 0.85); }
+
+/* judge */
+[data-theme="light"] .preset { background: rgba(255, 255, 255, 0.6); }
+[data-theme="light"] .goal-opt { background: rgba(255, 255, 255, 0.6); }
+[data-theme="light"] .dropzone { background: rgba(255, 255, 255, 0.5); }
+[data-theme="light"] .team-row { background: rgba(255, 255, 255, 0.65); }
+[data-theme="light"] .team-row:hover { background: #ffffff; }
+[data-theme="light"] .team-row.active { background: rgba(2, 132, 199, 0.07); }
+[data-theme="light"] .leaderboard thead th { background: rgba(2, 132, 199, 0.05); }
+[data-theme="light"] .toast { background: rgba(255, 255, 255, 0.96); color: var(--text); }
+
+/* tutorial + docs */
+[data-theme="light"] .lang-btn { background: rgba(255, 255, 255, 0.7); }
+[data-theme="light"] .toc-link:hover { background: rgba(2, 132, 199, 0.06); }
+[data-theme="light"] .toc-link.active { background: rgba(2, 132, 199, 0.1); }
+[data-theme="light"] .tut-card { background: rgba(255, 255, 255, 0.72); }
+[data-theme="light"] .tut-callout { background: rgba(2, 132, 199, 0.06); }
+[data-theme="light"] .recipe { background: rgba(255, 255, 255, 0.7); }
+[data-theme="light"] .copy-btn { background: rgba(255, 255, 255, 0.8); }
+[data-theme="light"] .tut-code { background: #f1f5f9; color: #0f3b52; border-color: var(--line); }
+[data-theme="light"] .tut-tabs { background: rgba(255, 255, 255, 0.6); }
+[data-theme="light"] .tut-acc { background: rgba(255, 255, 255, 0.65); }
+[data-theme="light"] .kbd { background: rgba(255, 255, 255, 0.9); color: var(--cyan-soft); }
+[data-theme="light"] .cam-btn { background: rgba(255, 255, 255, 0.75); }
+[data-theme="light"] .modal-card { background: linear-gradient(160deg, #ffffff, #f2f7fc); }
+[data-theme="light"] .mission-brief { background: radial-gradient(700px 380px at 90% 0%, rgba(2, 132, 199, 0.08), transparent 70%), linear-gradient(160deg, #ffffff, #eef4f9); }
+
+/* event pages */
+[data-theme="light"] .receipt { background: rgba(255, 255, 255, 0.75); }
+[data-theme="light"] .debrief-card { background: linear-gradient(160deg, #ffffff, #eef4f9); }
+[data-theme="light"] .display-board { background: rgba(255, 255, 255, 0.75); }
+[data-theme="light"] .display-table th { background: rgba(2, 132, 199, 0.05); }
+[data-theme="light"] .resource-card { background: rgba(255, 255, 255, 0.65); }
+[data-theme="light"] .resource-card:hover { background: #ffffff; }
+[data-theme="light"] .cert-frame { background: radial-gradient(600px 300px at 50% 0%, rgba(2, 132, 199, 0.08), transparent 70%), #ffffff; }
+[data-theme="light"] .welcome-card { background: linear-gradient(160deg, #ffffff, #eef4f9); }
+[data-theme="light"] .tour-tip { background: linear-gradient(160deg, #ffffff, #eef4f9); }
+[data-theme="light"] .tour-tip::after { background: #ffffff; }
+[data-theme="light"] .tour-spot { box-shadow: 0 0 0 9999px rgba(238, 244, 249, 0.72), 0 0 0 2px rgba(2, 132, 199, 0.8) inset, 0 0 22px rgba(2, 132, 199, 0.3); }
+
+/* the toggle button itself */
+.theme-btn { width: 34px; padding: 0; }
+.theme-btn svg { width: 15px; height: 15px; }
+
+/* light theme: gradient surfaces */
+[data-theme="light"] .tut-hero {
+  background:
+    radial-gradient(560px 340px at 88% 0%, rgba(2, 132, 199, 0.12), transparent 70%),
+    radial-gradient(400px 260px at 0% 100%, rgba(79, 70, 229, 0.08), transparent 70%),
+    linear-gradient(160deg, #ffffff, #eef4f9);
+}
+[data-theme="light"] .tut-hero::after { border-color: rgba(2, 132, 199, 0.22); }
+[data-theme="light"] .tutorial-toc { background: linear-gradient(180deg, #ffffff, #f2f7fc); }
+[data-theme="light"] .blockly-bar { background: rgba(255, 255, 255, 0.82); }
+[data-theme="light"] .epoch-placeholder { border-color: var(--line); }
