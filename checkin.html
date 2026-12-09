@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Submission Check-In — Orbital Forge</title>
+  <link rel="stylesheet" href="css/styles.css" />
+  <script src="./library/lucide/lucide.min.js" defer></script>
+  <script type="module" src="js/checkinApp.js"></script>
+</head>
+<body class="doc-body">
+  <header class="topbar">
+    <a class="brand" href="index.html" aria-label="Back to portal">
+      <span class="brand-mark"><i data-lucide="rocket"></i></span>
+      <span class="brand-text"><b>ORBITAL FORGE</b><span>SUBMISSION CHECK-IN DESK</span></span>
+    </a>
+    <div class="spacer"></div>
+    <nav class="top-nav" aria-label="Primary">
+      <a class="nav-link" href="rules.html">Rules</a>
+      <a class="nav-link" href="student.html">Studio</a>
+      <a class="nav-link" href="judge.html">Judge</a>
+      <a class="nav-link" href="display.html">Display</a>
+    </nav>
+    <button class="btn btn-ghost btn-sm" id="printBtn"><i data-lucide="printer"></i><span>Print</span></button>
+  </header>
+
+  <main class="doc-page">
+    <div class="tut-hero">
+      <div class="tut-kicker"><i data-lucide="package-check"></i> Check-in desk · Submission validation</div>
+      <h1>Submission <span>Check-In</span></h1>
+      <p class="tut-lead">Drop the official mission room and every team submission. Each file is validated and receives a timestamped receipt before the judges import it.</p>
+    </div>
+
+    <section class="tut-section">
+      <div class="tut-grid">
+        <div class="tut-card checkin-card">
+          <h4><i data-lucide="globe-2"></i> 1 · Official mission room</h4>
+          <p>Optional: load <span class="mono">mission_room.json</span> so every submission is checked against the same envelope.</p>
+          <button class="btn btn-ghost btn-sm" id="roomBtn"><i data-lucide="upload"></i><span>Load mission room</span></button>
+          <input id="roomFile" type="file" accept=".json,application/json" class="is-hidden" />
+          <div class="form-hint" id="roomInfo">No mission room loaded.</div>
+        </div>
+        <div class="tut-card checkin-card">
+          <h4><i data-lucide="files"></i> 2 · Team submissions</h4>
+          <p>Drop one or many <span class="mono">[TeamName]_submission.json</span> files.</p>
+          <div class="dropzone" id="checkinDropzone" role="button" tabindex="0">
+            <i data-lucide="file-up"></i>
+            <b>Drop submission files or click to choose</b>
+            <span>JSON only · validated locally</span>
+          </div>
+          <input id="checkinInput" type="file" accept=".json,application/json" multiple class="is-hidden" />
+        </div>
+      </div>
+    </section>
+
+    <section class="tut-section">
+      <div class="tut-sec-head"><span class="tut-let">R</span><h2>Receipts</h2></div>
+      <div class="receipt-list" id="receiptList">
+        <div class="empty-note">No files checked in yet.</div>
+      </div>
+    </section>
+
+    <section class="tut-section">
+      <div class="tut-sec-head"><span class="tut-let">L</span><h2>Checked-in teams</h2></div>
+      <div class="checkin-tools">
+        <span class="form-hint" id="checkinCount">0 teams checked in</span>
+        <button class="btn btn-ghost btn-sm" id="clearCheckinBtn"><i data-lucide="trash-2"></i><span>Clear list</span></button>
+      </div>
+      <div class="tut-table-wrap">
+        <table class="tut-table">
+          <thead><tr><th>Team</th><th>School</th><th>File</th><th>Status</th><th>Hash</th><th>Checked in</th></tr></thead>
+          <tbody id="checkinBody"><tr><td colspan="6">No teams checked in.</td></tr></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

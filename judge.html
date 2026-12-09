@@ -68,6 +68,9 @@
             <div class="panel-title"><i data-lucide="map"></i> Mission room builder</div>
             <button class="icon-btn" id="resetRoomBtn" title="Reset room"><i data-lucide="rotate-ccw"></i></button>
             <button class="icon-btn" id="clearJudgeDraftBtn" title="Clear saved draft"><i data-lucide="trash-2"></i></button>
+            <button class="icon-btn" id="backupJudgeBtn" title="Backup competition data"><i data-lucide="archive"></i></button>
+            <button class="icon-btn" id="restoreJudgeBtn" title="Restore competition data"><i data-lucide="archive-restore"></i></button>
+            <input id="restoreJudgeFile" type="file" accept=".json,application/json" class="is-hidden" />
           </div>
           <div class="panel-body">
             <div class="form-grid">
@@ -265,6 +268,7 @@
               <button class="warp-btn active" data-jwarp="20">20×</button>
               <button class="warp-btn" data-jwarp="100">100×</button>
               <div class="judge-run-actions">
+                <button class="btn btn-ghost btn-sm" id="teamNotesBtn" disabled><i data-lucide="sticky-note"></i> Notes</button>
                 <button class="btn btn-ghost btn-sm" id="previewTeamBtn" disabled>
                   <i data-lucide="eye"></i><span>Load design</span>
                 </button>
@@ -280,6 +284,7 @@
               <button class="cam-btn" data-jcam="target" title="Target Planet View">Target</button>
               <button class="cam-btn" data-jcam="system" title="Full System Overview">System</button>
               <button class="cam-btn" id="judgeMuteBtn" title="Toggle sound"><i data-lucide="volume-2"></i></button>
+              <button class="cam-btn" id="judgeFullscreenBtn" title="Toggle fullscreen"><i data-lucide="maximize"></i></button>
             </div>
             <div class="form-hint" style="margin-top:8px">
               Automated flights use the room's physics. Time warp accelerates the live 3D run; “Evaluate all” scores the field headlessly.
@@ -290,7 +295,12 @@
         <section class="panel">
           <div class="panel-head">
             <div class="panel-title"><i data-lucide="trophy"></i> Live leaderboard</div>
-            <span class="badge" id="leaderboardStatus">Awaiting runs</span>
+            <div class="lb-tools">
+              <button class="icon-btn" id="exportResultsBtn" title="Export results JSON"><i data-lucide="file-json"></i></button>
+              <button class="icon-btn" id="exportCsvBtn" title="Export results CSV"><i data-lucide="file-spreadsheet"></i></button>
+              <button class="icon-btn" id="printResultsBtn" title="Print standings"><i data-lucide="printer"></i></button>
+              <span class="badge" id="leaderboardStatus">Awaiting runs</span>
+            </div>
           </div>
           <div class="panel-body" style="padding:0">
             <div class="leaderboard-wrap">
@@ -339,6 +349,18 @@
       </div>
     </div>
   </main>
+
+  <div class="modal-backdrop is-hidden" id="notesModal">
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="notesTitle">
+      <div class="modal-head"><i data-lucide="sticky-note"></i><h3 id="notesTitle">Judge notes</h3></div>
+      <p id="notesTeam">Team</p>
+      <textarea class="input" id="notesInput" rows="4" placeholder="Observations, tie-break reasons, penalties…"></textarea>
+      <div class="modal-actions">
+        <button class="btn btn-primary" id="notesSave">Save notes</button>
+        <button class="btn btn-ghost" id="notesCancel">Cancel</button>
+      </div>
+    </div>
+  </div>
 
   <div class="toast" id="toast" role="status"></div>
   <script type="module" src="js/judgeApp.js"></script>

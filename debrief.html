@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Team Debrief — Orbital Forge</title>
+  <link rel="stylesheet" href="css/styles.css" />
+  <script src="./library/lucide/lucide.min.js" defer></script>
+</head>
+<body class="doc-body">
+  <header class="topbar">
+    <a class="brand" href="index.html" aria-label="Back to portal">
+      <span class="brand-mark"><i data-lucide="rocket"></i></span>
+      <span class="brand-text"><b>ORBITAL FORGE</b><span>TEAM DEBRIEF</span></span>
+    </a>
+    <div class="spacer"></div>
+    <nav class="top-nav" aria-label="Primary">
+      <a class="nav-link" href="rules.html">Rules</a>
+      <a class="nav-link" href="judge.html">Judge</a>
+      <a class="nav-link" href="display.html">Display</a>
+      <a class="nav-link" href="certificates.html">Certificates</a>
+    </nav>
+    <button class="btn btn-ghost btn-sm" id="printBtn"><i data-lucide="printer"></i><span>Print</span></button>
+  </header>
+
+  <main class="doc-page">
+    <div class="tut-hero">
+      <div class="tut-kicker"><i data-lucide="clipboard-list"></i> Post-flight analysis</div>
+      <h1>Team <span>Debrief</span></h1>
+      <p class="tut-lead">A per-team report of the scored run: outcome, score breakdown, flight data and the judge's notes.</p>
+    </div>
+
+    <section class="tut-section">
+      <div class="cert-controls">
+        <button class="btn btn-primary btn-sm" id="draftBtn"><i data-lucide="database"></i><span>Use judge draft</span></button>
+        <button class="btn btn-ghost btn-sm" id="fileBtn"><i data-lucide="file-json"></i><span>Load results JSON</span></button>
+        <input type="file" id="resultsFile" accept=".json,application/json" class="is-hidden" />
+        <label class="cert-mode" for="teamSelect">Team
+          <select class="select" id="teamSelect"></select>
+        </label>
+      </div>
+
+      <div class="debrief-grid" id="debriefContent">
+        <div class="empty-note">Load a results file or the judge draft to inspect a team.</div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    (() => {
+      const $ = (s) => document.querySelector(s);
+      const escapeHtml = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+      const fmtClock = (sec) => {
+        const s = Math.max(0, Math.floor(sec || 0));
+        return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+      };
+      let results = null;
+
+      const sortTeams = (teams) => [...teams].sort((a, b) => {
+        const ar = a.result, br = b.result;
+        if (!ar && !br) return (a.team || '').localeCompare(b.team || '');
+        if (!ar) return 1;
+        if (!br) return -1;
+        if (ar.completed !== br.completed) return ar.completed ? -1 : 1;
+        return (br.score || 0) - (ar.score || 0);
+      });
+
+      function standingsFromTeams(teams, mission) {
+        const sorted = sortTeams(teams);
+        let rank = 0;
+        const standings = sorted.map((t) => {
+          const r = t.result || null;
+          const has = !!r;
+          if (has) rank++;
+          return {
+            rank: has ? rank : null,
+            team: t.team,
+            school: t.school || '',
+            score: r?.score ?? null,
+            completed: r?.completed ?? false,
+            fuelPct: r?.fuelPct ?? null,
+            flightTime: r?.flightTime ?? null,
+            touchdownSpeed: r?.touchdownSpeed ?? null,
+            failureLabel: r?.failureLabel || '',
+            outcome: r?.outcome || '',
+            breakdown: r?.breakdown || null,
+            notes: t.notes || r?.notes || '',
+            cost: r?.cost ?? null,
+            massT: r?.massT ?? null,
+            deltaV: r?.deltaV ?? null
+          };
+        });
+        return { mission: { name: mission?.name || 'Mission', destination: mission?.destination || '' }, standings };
+      }
+
+      function ingest(data) {
+        if (!data || typeof data !== 'object') return false;
+        if (Array.isArray(data.standings)) { results = data; return true; }
+        if (Array.isArray(data.teams)) { results = standingsFromTeams(data.teams, data.mission); return true; }
+        return false;
+      }
+
+      function fromDraft() {
+        let draft = null;
+        try { draft = JSON.parse(localStorage.getItem('of.draft.judge') || 'null'); } catch { /* ignore */ }
+        if (!draft?.teams?.length) return null;
+        return standingsFromTeams(draft.teams, draft.mission);
+      }
+
+      function bar(label, value, max, tone = '') {
+        const pct = max > 0 ? Math.max(0, Math.min(100, (value / max) * 100)) : 0;
+        return `<div class="debrief-bar">
+          <div class="debrief-bar-head"><span>${escapeHtml(label)}</span><b>${value}</b></div>
+          <div class="bar ${tone}"><i style="width:${pct}%"></i></div>
+        </div>`;
+      }
+
+      function renderTeam(s) {
+        if (!s) return '<div class="empty-note">No team selected.</div>';
+        const b = s.breakdown || {};
+        const status = s.completed ? '<span class="badge ok">SUCCESS</span>' : `<span class="badge bad">${escapeHtml(s.failureLabel || 'FAILED')}</span>`;
+        return `
+          <article class="debrief-card">
+            <header class="debrief-head">
+              <div>
+                <div class="eyebrow">Team debrief · ${escapeHtml(results.mission.name)}</div>
+                <h2>${escapeHtml(s.team)}</h2>
+                <p>${escapeHtml(s.school || 'Independent team')} ${s.rank ? '· Rank #' + s.rank : ''}</p>
+              </div>
+              <div class="debrief-score">
+                <b>${s.score ?? '—'}</b><span>/1000</span>
+                ${status}
+              </div>
+            </header>
+            ${s.outcome ? `<div class="tut-callout"><i data-lucide="radio"></i><div>${escapeHtml(s.outcome)}</div></div>` : ''}
+            <div class="debrief-cols">
+              <div class="debrief-facts">
+                <div class="brief-row"><span>Fuel remaining</span><b>${s.fuelPct != null ? s.fuelPct + '%' : '—'}</b></div>
+                <div class="brief-row"><span>Flight time</span><b>${s.flightTime != null ? fmtClock(s.flightTime) : '—'}</b></div>
+                <div class="brief-row"><span>Touchdown</span><b>${s.touchdownSpeed ? s.touchdownSpeed + ' m/s' : '—'}</b></div>
+                <div class="brief-row"><span>Vehicle cost</span><b>${s.cost != null ? '$' + Number(s.cost).toLocaleString() : '—'}</b></div>
+                <div class="brief-row"><span>Wet mass</span><b>${s.massT != null ? Number(s.massT).toFixed(2) + ' t' : '—'}</b></div>
+                <div class="brief-row"><span>Ideal Δv</span><b>${s.deltaV != null ? (s.deltaV / 1000).toFixed(2) + ' km/s' : '—'}</b></div>
+              </div>
+              <div class="debrief-breakdown">
+                ${bar('Mission objectives', b.objectives ?? 0, 500)}
+                ${bar('Milestone accuracy', b.milestones ?? 0, 200, 'warn')}
+                ${bar('Remaining fuel', b.fuel ?? 0, 100, 'ok')}
+                ${bar('Safe finish', b.safe ?? 0, 200, 'ok')}
+                ${bar('Budget penalty', -(b.budgetPenalty ?? 0), 200, 'bad')}
+                ${bar('Burn-up penalty', -(b.burnPenalty ?? 0), 200, 'bad')}
+              </div>
+            </div>
+            ${s.notes ? `<div class="debrief-notes"><b>Judge notes</b><p>${escapeHtml(s.notes)}</p></div>` : ''}
+          </article>`;
+      }
+
+      function render() {
+        const select = $('#teamSelect');
+        const wrap = $('#debriefContent');
+        if (!results) {
+          select.innerHTML = '';
+          wrap.innerHTML = '<div class="empty-note">Load a results file or the judge draft to inspect a team.</div>';
+          return;
+        }
+        const previous = select.value;
+        select.innerHTML = results.standings.map((s, i) => `<option value="${i}">${escapeHtml(s.team)}${s.school ? ' · ' + escapeHtml(s.school) : ''}</option>`).join('');
+        if (previous && results.standings[previous]) select.value = previous;
+        wrap.innerHTML = renderTeam(results.standings[Number(select.value) || 0]);
+        if (window.lucide) window.lucide.createIcons();
+      }
+
+      $('#teamSelect').addEventListener('change', render);
+      $('#draftBtn').addEventListener('click', () => {
+        const data = fromDraft();
+        if (!data) { alert('No evaluated teams found in the judge draft on this machine.'); return; }
+        results = data;
+        render();
+      });
+      $('#fileBtn').addEventListener('click', () => $('#resultsFile').click());
+      $('#resultsFile').addEventListener('change', async (e) => {
+        const file = e.target.files?.[0];
+        e.target.value = '';
+        if (!file) return;
+        const text = await file.text();
+        let data = null;
+        try { data = JSON.parse(text); } catch { alert('That file is not valid JSON.'); return; }
+        if (!ingest(data)) { alert('Expected a results export or a judge backup file.'); return; }
+        render();
+      });
+      $('#printBtn').addEventListener('click', () => window.print());
+      window.addEventListener('load', () => { if (window.lucide) window.lucide.createIcons(); });
+    })();
+  </script>
+</body>
+</html>

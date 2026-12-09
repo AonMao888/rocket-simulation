@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Live Standings — Orbital Forge</title>
+  <link rel="stylesheet" href="css/styles.css" />
+  <script src="./library/lucide/lucide.min.js" defer></script>
+</head>
+<body class="display-body">
+  <header class="topbar">
+    <a class="brand" href="index.html" aria-label="Back to portal">
+      <span class="brand-mark"><i data-lucide="rocket"></i></span>
+      <span class="brand-text"><b>ORBITAL FORGE</b><span>LIVE STANDINGS · PROJECTOR VIEW</span></span>
+    </a>
+    <div class="spacer"></div>
+    <a class="btn btn-ghost btn-sm" href="judge.html"><i data-lucide="gavel"></i><span>Judge console</span></a>
+    <a class="btn btn-ghost btn-sm" href="index.html"><i data-lucide="home"></i><span>Portal</span></a>
+    <button class="btn btn-ghost btn-sm" id="fsBtn" title="Toggle fullscreen"><i data-lucide="maximize"></i></button>
+  </header>
+
+  <main class="display-main">
+    <div class="display-head">
+      <div>
+        <div class="eyebrow">Live standings · Inter-school competition</div>
+        <h1 id="missionTitle">No mission loaded</h1>
+        <p id="missionSub">Open the Judge Console and import submissions.</p>
+      </div>
+      <div class="display-clock">
+        <b id="clock">--:--</b>
+        <span>Local time</span>
+      </div>
+    </div>
+
+    <div class="display-board">
+      <table class="display-table">
+        <thead>
+          <tr><th>#</th><th>Team / School</th><th>Score</th><th>Fuel</th><th>Time</th><th>Status</th></tr>
+        </thead>
+        <tbody id="boardBody">
+          <tr><td colspan="6" class="display-empty">No teams evaluated yet.</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <footer class="display-foot">
+      <span id="updated">Waiting for judge data…</span>
+      <span>Auto-refreshes every 2 s · reads the judge draft on this machine</span>
+    </footer>
+  </main>
+
+  <script>
+    (() => {
+      const $ = (s) => document.querySelector(s);
+      const KEY = 'of.draft.judge';
+
+      const readDraft = () => {
+        try { return JSON.parse(localStorage.getItem(KEY) || 'null'); } catch { return null; }
+      };
+      const sortTeams = (teams) => [...teams].sort((a, b) => {
+        const ar = a.result, br = b.result;
+        if (!ar && !br) return (a.team || '').localeCompare(b.team || '');
+        if (!ar) return 1;
+        if (!br) return -1;
+        if (ar.completed !== br.completed) return ar.completed ? -1 : 1;
+        if (br.score !== ar.score) return br.score - ar.score;
+        if (br.fuelPct !== ar.fuelPct) return br.fuelPct - ar.fuelPct;
+        if (ar.flightTime !== br.flightTime) return ar.flightTime - br.flightTime;
+        return (ar.touchdownSpeed || 0) - (br.touchdownSpeed || 0);
+      });
+      const fmtClock = (sec) => {
+        const s = Math.max(0, Math.floor(sec || 0));
+        return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+      };
+
+      function render() {
+        const draft = readDraft();
+        const teams = sortTeams(draft?.teams || []);
+        $('#missionTitle').textContent = draft?.mission?.name || 'No mission loaded';
+        $('#missionSub').textContent = draft?.mission
+          ? `${draft.mission.destination || 'custom'} · ${draft.mission.missionType || 'orbit'} · ${teams.length} team(s)`
+          : 'Open the Judge Console and import submissions.';
+
+        const body = $('#boardBody');
+        if (!teams.length) {
+          body.innerHTML = '<tr><td colspan="6" class="display-empty">No teams evaluated yet.</td></tr>';
+        } else {
+          let rank = 0;
+          body.innerHTML = teams.map((t) => {
+            const r = t.result;
+            const has = !!r;
+            if (has) rank++;
+            const status = t.running ? 'RUNNING' : r ? (r.completed ? 'SUCCESS' : (r.failureLabel || 'FAILED')) : 'PENDING';
+            const cls = r ? (r.completed ? 'ok' : 'bad') : 'pending';
+            return `<tr class="${r && r.completed ? 'is-success' : ''}">
+              <td class="d-rank ${has && rank <= 3 ? 'top' + rank : ''}">${has ? String(rank).padStart(2, '0') : '—'}</td>
+              <td class="d-team"><b>${escapeHtml(t.team || 'Team')}</b><small>${escapeHtml(t.school || '')}</small></td>
+              <td class="d-score">${has ? r.score : '—'}<small>/1000</small></td>
+              <td class="d-num">${has ? (r.fuelPct ?? 0).toFixed(1) + '%' : '—'}</td>
+              <td class="d-num">${has ? fmtClock(r.flightTime) : '—'}</td>
+              <td class="d-status ${cls}">${escapeHtml(status)}</td>
+            </tr>`;
+          }).join('');
+        }
+        $('#updated').textContent = `Updated ${new Date().toLocaleTimeString()} · ${teams.filter((t) => t.result).length}/${teams.length} evaluated`;
+        if (window.lucide) window.lucide.createIcons();
+      }
+
+      function escapeHtml(s) {
+        return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+      }
+
+      const tickClock = () => { $('#clock').textContent = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }); };
+      $('#fsBtn').addEventListener('click', () => {
+        if (document.fullscreenElement) document.exitFullscreen?.();
+        else document.documentElement.requestFullscreen?.();
+      });
+      window.addEventListener('storage', render);
+      render();
+      tickClock();
+      setInterval(render, 2000);
+      setInterval(tickClock, 15000);
+      window.addEventListener('load', render);
+    })();
+  </script>
+</body>
+</html>

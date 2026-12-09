@@ -32,6 +32,7 @@ const state = {
   engine: { ...DEFAULT_ENGINE },
   stats: null,
   team: storedTeam,
+  school: localStorage.getItem('of.school') || '',
   mode: 'vab',
   ws: null,
   headlessWs: null,
@@ -108,6 +109,7 @@ function collectDraft() {
     v: DRAFT_VERSION,
     savedAt: Date.now(),
     team: $('#teamName')?.value ?? state.team,
+    school: $('#schoolName')?.value ?? state.school,
     parts: state.parts,
     engine: state.engine,
     mission: state.mission,
@@ -141,6 +143,7 @@ function restoreDraft() {
   const draft = loadDraft();
   if (!draft) return;
   if (draft.team) state.team = draft.team;
+  if (draft.school != null) state.school = draft.school;
   if (Array.isArray(draft.parts) && draft.parts.length) state.parts = draft.parts;
   if (draft.engine) state.engine = { ...DEFAULT_ENGINE, ...draft.engine };
   if (draft.mission) state.mission = normalizeMission(draft.mission);
@@ -1672,6 +1675,7 @@ function exportSubmission() {
   const payload = {
     schema: 'orbital-forge/submission/v1',
     team: $('#teamName').value.trim() || 'Team',
+    school: $('#schoolName')?.value.trim() || '',
     missionId: state.mission.id,
     missionName: state.mission.name,
     mission: state.mission,
@@ -1729,6 +1733,16 @@ async function importMissionFile(file) {
 
 /* ==================================================================== boot */
 function bindEvents() {
+  const schoolInput = $('#schoolName');
+  if (schoolInput) {
+    schoolInput.value = state.school;
+    schoolInput.addEventListener('input', (e) => {
+      state.school = e.target.value;
+      localStorage.setItem('of.school', state.school);
+      scheduleDraftSave();
+    });
+  }
+
   const muteBtn = $('#muteBtn');
   if (muteBtn) {
     const paintMute = () => {

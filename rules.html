@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Competition Handbook — Orbital Forge</title>
+  <meta name="description" content="Rules, categories, submission format and scoring for the Orbital Forge inter-school rocket competition." />
+  <link rel="stylesheet" href="css/styles.css" />
+  <script src="./library/lucide/lucide.min.js" defer></script>
+</head>
+<body class="doc-body">
+  <header class="topbar">
+    <a class="brand" href="index.html" aria-label="Back to portal">
+      <span class="brand-mark"><i data-lucide="rocket"></i></span>
+      <span class="brand-text"><b>ORBITAL FORGE</b><span>COMPETITION HANDBOOK</span></span>
+    </a>
+    <div class="spacer"></div>
+    <nav class="top-nav" aria-label="Primary">
+      <a class="nav-link" href="index.html">Portal</a>
+      <a class="nav-link" href="rules.html" aria-current="page">Rules</a>
+      <a class="nav-link" href="tutorial.html">Flight School</a>
+      <a class="nav-link" href="train.html">Practice</a>
+    </nav>
+    <a class="btn btn-primary btn-sm" href="student.html"><i data-lucide="play"></i><span>Enter Studio</span></a>
+  </header>
+
+  <main class="doc-page">
+    <div class="tut-hero">
+      <div class="tut-kicker"><i data-lucide="scroll-text"></i> Orbital Forge · Inter-school competition</div>
+      <h1>Competition <span>Handbook</span></h1>
+      <p class="tut-lead">Everything a school team needs to know before launch day: eligibility, mission categories, submission format, scoring and fair play.</p>
+      <div class="tut-hero-actions">
+        <a class="btn btn-primary btn-sm" href="tutorial.html"><i data-lucide="graduation-cap"></i><span>Flight School</span></a>
+        <a class="btn btn-ghost btn-sm" href="train.html"><i data-lucide="wrench"></i><span>Practice Sandbox</span></a>
+      </div>
+    </div>
+
+    <section class="tut-section" id="overview">
+      <div class="tut-sec-head"><span class="tut-let">1</span><h2>Overview</h2></div>
+      <p class="tut-sec-sub">Orbital Forge is a team engineering competition. Each school enters one or more teams that design a launch vehicle, program its autonomous flight computer, and fly a mission defined by the organisers.</p>
+      <div class="tut-callout"><i data-lucide="info"></i><div>All software runs locally and offline. Nothing is installed on the competition machines except this folder.</div></div>
+    </section>
+
+    <section class="tut-section" id="teams">
+      <div class="tut-sec-head"><span class="tut-let">2</span><h2>Eligibility &amp; teams</h2></div>
+      <div class="tut-grid">
+        <div class="tut-card"><h4><i data-lucide="users"></i> Team size</h4><p>2–4 students per team, all from the same school. Each team registers a unique team name and a school name.</p></div>
+        <div class="tut-card"><h4><i data-lucide="building-2"></i> School identity</h4><p>The school name is printed in the submission and on the leaderboard, so results can be grouped per school.</p></div>
+        <div class="tut-card"><h4><i data-lucide="user-check"></i> Supervision</h4><p>Teams compete under a teacher or mentor who is responsible for the equipment and fair play.</p></div>
+      </div>
+    </section>
+
+    <section class="tut-section" id="categories">
+      <div class="tut-sec-head"><span class="tut-let">3</span><h2>Mission categories</h2></div>
+      <div class="tut-table-wrap">
+        <table class="tut-table">
+          <thead><tr><th>Category</th><th>Objective</th><th>Key skills</th></tr></thead>
+          <tbody>
+            <tr><td><b>Orbit Insertion</b></td><td>Reach the target orbit altitude around the assigned body.</td><td>Δv budget, TWR, staging</td></tr>
+            <tr><td><b>Satellite Deployment</b></td><td>Reach orbit and deploy the satellite inside the target window.</td><td>Precision timing, sensors</td></tr>
+            <tr><td><b>Planetary Landing</b></td><td>Land softly (&lt; 5 m/s) on the target body.</td><td>Descent guidance, legs</td></tr>
+            <tr><td><b>Round-Trip Return</b></td><td>Travel to the target, land or orbit, burn back and splash down on Earth.</td><td>Full mission planning, recovery</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="tut-hint">The judge assigns one mission room per round. Rooms define gravity, pressure, distance and milestone thresholds.</p>
+    </section>
+
+    <section class="tut-section" id="equipment">
+      <div class="tut-sec-head"><span class="tut-let">4</span><h2>Equipment &amp; software</h2></div>
+      <div class="tut-grid">
+        <div class="tut-card"><h4><i data-lucide="laptop"></i> Machines</h4><p>Any laptop with a modern browser (Chrome, Edge, Firefox, Safari) and a mouse. Tablets work with touch.</p></div>
+        <div class="tut-card"><h4><i data-lucide="wifi-off"></i> Offline</h4><p>The simulator is fully offline: no internet is needed during the event.</p></div>
+        <div class="tut-card"><h4><i data-lucide="file-json"></i> Submission files</h4><p>Only JSON files are exchanged. Bring a USB drive or shared folder for the check-in desk.</p></div>
+      </div>
+    </section>
+
+    <section class="tut-section" id="submission">
+      <div class="tut-sec-head"><span class="tut-let">5</span><h2>Submission rules</h2></div>
+      <p class="tut-sec-sub">Export from the Studio as <span class="mono">[TeamName]_submission.json</span>. The file must contain:</p>
+      <ul class="tut-list">
+        <li>The official team name and school name (no placeholders).</li>
+        <li>The complete rocket parts stack and engine configuration.</li>
+        <li>The Blockly flight program.</li>
+        <li>The mission room the team worked against.</li>
+      </ul>
+      <div class="tut-callout warn"><i data-lucide="triangle-alert"></i><div>Submissions are checked at the check-in desk. Files with a missing team name, invalid parts or a different mission room are returned for fixing before the deadline.</div></div>
+    </section>
+
+    <section class="tut-section" id="scoring">
+      <div class="tut-sec-head"><span class="tut-let">6</span><h2>Scoring</h2></div>
+      <div class="tut-table-wrap">
+        <table class="tut-table">
+          <thead><tr><th>Component</th><th>Max</th><th>Notes</th></tr></thead>
+          <tbody>
+            <tr><td><b>Mission objectives</b></td><td class="num">500</td><td>Full mission success.</td></tr>
+            <tr><td><b>Milestone accuracy</b></td><td class="num">200</td><td>Staging altitude, satellite zone, return corridor.</td></tr>
+            <tr><td><b>Remaining fuel</b></td><td class="num">100</td><td>Efficiency of the design and program.</td></tr>
+            <tr><td><b>Safe landing / return</b></td><td class="num">200</td><td>Touchdown speed and survival.</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="tut-hint">Penalties apply for exceeding the budget or burning up on Earth re-entry. Ties break on completion, fuel, flight time and touchdown speed.</p>
+    </section>
+
+    <section class="tut-section" id="fairplay">
+      <div class="tut-sec-head"><span class="tut-let">7</span><h2>Fair play &amp; integrity</h2></div>
+      <div class="tut-grid">
+        <div class="tut-card"><h4><i data-lucide="shield-check"></i> Own work</h4><p>Rockets and programs must be built by the team during the event or in supervised preparation sessions.</p></div>
+        <div class="tut-card"><h4><i data-lucide="copy-x"></i> No copying</h4><p>Sharing submission files between teams leads to disqualification of both teams.</p></div>
+        <div class="tut-card"><h4><i data-lucide="clock"></i> Deadlines</h4><p>Late submissions are not evaluated unless the judges grant an extension.</p></div>
+      </div>
+    </section>
+
+    <section class="tut-section" id="support">
+      <div class="tut-sec-head"><span class="tut-let">8</span><h2>Support</h2></div>
+      <p class="tut-sec-sub">Questions before the event: contact your regional organiser. During the event: raise your hand at the mission control desk.</p>
+      <div class="tut-hero-actions">
+        <a class="btn btn-ghost btn-sm" href="tutorial.html"><i data-lucide="book-open"></i><span>Read the Flight School</span></a>
+        <a class="btn btn-ghost btn-sm" href="train.html"><i data-lucide="wrench"></i><span>Practice first</span></a>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    window.addEventListener('load', () => { if (window.lucide) window.lucide.createIcons(); });
+  </script>
+</body>
+</html>

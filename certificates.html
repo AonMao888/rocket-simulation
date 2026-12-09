@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Certificates — Orbital Forge</title>
+  <link rel="stylesheet" href="css/styles.css" />
+  <script src="./library/lucide/lucide.min.js" defer></script>
+</head>
+<body class="doc-body">
+  <header class="topbar">
+    <a class="brand" href="index.html" aria-label="Back to portal">
+      <span class="brand-mark"><i data-lucide="rocket"></i></span>
+      <span class="brand-text"><b>ORBITAL FORGE</b><span>CERTIFICATE DESK</span></span>
+    </a>
+    <div class="spacer"></div>
+    <nav class="top-nav" aria-label="Primary">
+      <a class="nav-link" href="rules.html">Rules</a>
+      <a class="nav-link" href="judge.html">Judge</a>
+      <a class="nav-link" href="display.html">Display</a>
+      <a class="nav-link" href="debrief.html">Debrief</a>
+    </nav>
+  </header>
+
+  <main class="doc-page">
+    <div class="tut-hero">
+      <div class="tut-kicker"><i data-lucide="award"></i> Awards · Post-event</div>
+      <h1>Certificate <span>Desk</span></h1>
+      <p class="tut-lead">Generate printable certificates for every team, or awards for the podium. The data comes from the judge draft or an exported results JSON.</p>
+    </div>
+
+    <section class="tut-section">
+      <div class="cert-controls">
+        <button class="btn btn-primary btn-sm" id="draftBtn"><i data-lucide="database"></i><span>Use judge draft</span></button>
+        <button class="btn btn-ghost btn-sm" id="fileBtn"><i data-lucide="file-json"></i><span>Load results JSON</span></button>
+        <input type="file" id="resultsFile" accept=".json,application/json" class="is-hidden" />
+        <label class="cert-mode" for="awardMode">Award mode
+          <select class="select" id="awardMode">
+            <option value="participation">Participation (all teams)</option>
+            <option value="top3">Top 3 winners</option>
+            <option value="all">Participation + Top 3</option>
+          </select>
+        </label>
+        <button class="btn btn-ghost btn-sm" id="printCerts"><i data-lucide="printer"></i><span>Print</span></button>
+      </div>
+      <div class="cert-grid" id="certGrid">
+        <div class="empty-note">Load a results file or the judge draft to generate certificates.</div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    (() => {
+      const $ = (s) => document.querySelector(s);
+      const escapeHtml = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+      let results = null;
+
+      const sortTeams = (teams) => [...teams].sort((a, b) => {
+        const ar = a.result, br = b.result;
+        if (!ar && !br) return (a.team || '').localeCompare(b.team || '');
+        if (!ar) return 1;
+        if (!br) return -1;
+        if (ar.completed !== br.completed) return ar.completed ? -1 : 1;
+        return (br.score || 0) - (ar.score || 0);
+      });
+
+      function standingsFromTeams(teams, mission) {
+        const sorted = sortTeams(teams);
+        let rank = 0;
+        const standings = sorted.map((t) => {
+          const has = !!t.result;
+          if (has) rank++;
+          return { rank: has ? rank : null, team: t.team, school: t.school || '', score: t.result?.score ?? null, completed: !!t.result?.completed };
+        });
+        return { mission: { name: mission?.name || 'Mission', destination: mission?.destination || '' }, standings };
+      }
+
+      function fromDraft() {
+        let draft = null;
+        try { draft = JSON.parse(localStorage.getItem('of.draft.judge') || 'null'); } catch { /* ignore */ }
+        if (!draft?.teams?.length) return null;
+        return standingsFromTeams(draft.teams, draft.mission);
+      }
+
+      function ingest(data) {
+        if (!data || typeof data !== 'object') return false;
+        if (Array.isArray(data.standings)) { results = data; return true; }
+        if (Array.isArray(data.teams)) { results = standingsFromTeams(data.teams, data.mission); return true; }
+        return false;
+      }
+
+      function certHtml(s, kind) {
+        const award = kind === 'award';
+        const place = s.rank === 1 ? 'First Place' : s.rank === 2 ? 'Second Place' : 'Third Place';
+        const mission = results?.mission?.name || 'Orbital Forge Mission';
+        const body = award
+          ? `for earning <b>${place}</b> in the ${escapeHtml(mission)} mission with a final score of <b>${s.score ?? '—'}</b> points.`
+          : `for participating in the ${escapeHtml(mission)} mission with a final score of <b>${s.score ?? '—'}</b> points.`;
+        return `<article class="certificate ${award ? 'award' : ''}">
+          <div class="cert-frame">
+            <div class="cert-kicker">Orbital Forge · Inter-school Rocket Competition</div>
+            <h2>${award ? 'Award of Excellence' : 'Certificate of Participation'}</h2>
+            <p class="cert-presented">This certificate is presented to</p>
+            <div class="cert-team">${escapeHtml(s.team)}</div>
+            <div class="cert-school">${escapeHtml(s.school || 'Independent Team')}</div>
+            <p class="cert-body">${body}</p>
+            <div class="cert-foot">
+              <div><span>Date</span><b>${new Date().toLocaleDateString()}</b></div>
+              <div class="cert-seal"><i data-lucide="rocket"></i></div>
+              <div><span>Mission Control</span><b>Orbital Forge</b></div>
+            </div>
+          </div>
+        </article>`;
+      }
+
+      function render() {
+        const grid = $('#certGrid');
+        if (!results) {
+          grid.innerHTML = '<div class="empty-note">Load a results file or the judge draft to generate certificates.</div>';
+          return;
+        }
+        const mode = $('#awardMode').value;
+        const list = results.standings;
+        const certs = [];
+        if (mode === 'participation' || mode === 'all') list.forEach((s) => certs.push(certHtml(s, 'participation')));
+        if (mode === 'top3' || mode === 'all') list.filter((s) => s.rank && s.rank <= 3).forEach((s) => certs.push(certHtml(s, 'award')));
+        grid.innerHTML = certs.length ? certs.join('') : '<div class="empty-note">No teams to certify yet.</div>';
+        if (window.lucide) window.lucide.createIcons();
+      }
+
+      $('#draftBtn').addEventListener('click', () => {
+        const data = fromDraft();
+        if (!data) { alert('No evaluated teams found in the judge draft on this machine.'); return; }
+        results = data;
+        render();
+      });
+      $('#fileBtn').addEventListener('click', () => $('#resultsFile').click());
+      $('#resultsFile').addEventListener('change', async (e) => {
+        const file = e.target.files?.[0];
+        e.target.value = '';
+        if (!file) return;
+        const text = await file.text();
+        let data = null;
+        try { data = JSON.parse(text); } catch { alert('That file is not valid JSON.'); return; }
+        if (!ingest(data)) { alert('Expected a results export or a judge backup file.'); return; }
+        render();
+      });
+      $('#awardMode').addEventListener('change', render);
+      $('#printCerts').addEventListener('click', () => window.print());
+      window.addEventListener('load', () => { if (window.lucide) window.lucide.createIcons(); });
+    })();
+  </script>
+</body>
+</html>

@@ -55,9 +55,9 @@ function collectJudgeDraft() {
     savedAt: Date.now(),
     mission: state.mission,
     teams: state.teams.map((t) => ({
-      team: t.team, fileName: t.fileName, missionId: t.missionId, missionName: t.missionName,
+      team: t.team, school: t.school, fileName: t.fileName, missionId: t.missionId, missionName: t.missionName,
       sourceMission: t.sourceMission, parts: t.parts, engine: t.engine,
-      program: t.program, result: t.result
+      program: t.program, result: t.result, notes: t.notes || ''
     }))
   };
 }
@@ -84,10 +84,11 @@ function clearJudgeDraft() {
   try { localStorage.removeItem(DRAFT_KEY); } catch { /* ignore */ }
 }
 
-function restoreJudgeDraft() {
-  const draft = loadJudgeDraft();
-  if (!draft) return;
+/** Load a serialized competition state (draft or backup file). */
+function applyJudgeDraft(draft) {
+  if (!draft) return false;
   if (draft.mission) state.mission = normalizeMission(draft.mission);
+  let added = 0;
   for (const saved of draft.teams || []) {
     const parts = (saved.parts || []).filter((p) => p && PART_DEFS[p.type]);
     if (!parts.length) continue;
@@ -95,6 +96,7 @@ function restoreJudgeDraft() {
     state.teams.push({
       id: `team-${++idCounter}-${Date.now().toString(36)}`,
       team: saved.team || 'Team',
+      school: saved.school || '',
       fileName: saved.fileName || '',
       missionId: saved.missionId || '',
       missionName: saved.missionName || 'Submission',
@@ -104,11 +106,19 @@ function restoreJudgeDraft() {
       program: saved.program || starterProgram(),
       stats: buildRocketStats(parts, engine, state.mission),
       result: saved.result || null,
+      notes: saved.notes || '',
       lastSim: null,
       running: false
     });
+    added++;
   }
-  judgeDraftRestored = true;
+  return added > 0;
+}
+
+function restoreJudgeDraft() {
+  const draft = loadJudgeDraft();
+  if (!draft) return;
+  if (applyJudgeDraft(draft)) judgeDraftRestored = true;
 }
 
 /* ---------------------------------------------------------------- helpers */
@@ -136,6 +146,93 @@ function downloadJSON(filename, data) {
   a.href = url; a.download = filename;
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1500);
+}
+
+function downloadText(filename, text, mime = 'text/plain') {
+  const blob = new Blob([text], { type: mime });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = filename;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1500);
+}
+
+/* ------------------------------------------------------- results export */
+const csvCell = (v) => {
+  const s = String(v ?? '');
+  return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+};
+
+function resultsPayload() {
+  const sorted = sortTeams();
+  return {
+    schema: 'orbital-forge/results/v1',
+    mission: { id: state.mission.id, name: state.mission.name, destination: state.mission.destination, missionType: state.mission.missionType },
+    exportedAt: new Date().toISOString(),
+    standings: sorted.map((t, i) => ({
+      rank: t.result ? i + 1 : null,
+      team: t.team,
+      school: t.school || '',
+      score: t.result?.score ?? null,
+      completed: t.result?.completed ?? false,
+      fuelPct: t.result?.fuelPct ?? null,
+      flightTime: t.result?.flightTime ?? null,
+      touchdownSpeed: t.result?.touchdownSpeed ?? null,
+      failureKind: t.result?.failureKind ?? null,
+      failureLabel: t.result?.failureLabel ?? '',
+      breakdown: t.result?.breakdown ?? null,
+      notes: t.notes || '',
+      cost: t.result?.cost ?? Math.round(t.stats.totalCost),
+      massT: t.result?.massT ?? t.stats.wetMassT,
+      deltaV: t.result?.deltaV ?? Math.round(t.stats.totalDeltaV)
+    }))
+  };
+}
+
+function exportResultsJSON() {
+  downloadJSON(`orbital-forge-results-${Date.now()}.json`, resultsPayload());
+  toast('Results exported as JSON.', 'ok');
+}
+
+function exportResultsCSV() {
+  const rows = resultsPayload().standings;
+  const head = ['rank', 'team', 'school', 'score', 'completed', 'fuelPct', 'flightTime', 'touchdownSpeed', 'failure', 'notes'];
+  const lines = [head.join(',')].concat(rows.map((r) => [
+    r.rank ?? '', r.team, r.school, r.score ?? '', r.completed ? 'yes' : 'no',
+    r.fuelPct ?? '', r.flightTime ?? '', r.touchdownSpeed ?? '', r.failureLabel, r.notes
+  ].map(csvCell).join(',')));
+  downloadText(`orbital-forge-results-${Date.now()}.csv`, lines.join('\r\n'), 'text/csv');
+  toast('Results exported as CSV.', 'ok');
+}
+
+function printResults() {
+  const data = resultsPayload();
+  const win = window.open('', '_blank');
+  if (!win) { toast('Allow pop-ups to print the standings.', 'bad'); return; }
+  const rows = data.standings.map((r) => `
+    <tr>
+      <td>${r.rank ?? '—'}</td>
+      <td><b>${escapeHtml(r.team)}</b><br><small>${escapeHtml(r.school)}</small></td>
+      <td>${r.score ?? '—'}</td>
+      <td>${r.completed ? 'SUCCESS' : escapeHtml(r.failureLabel || 'FAILED')}</td>
+      <td>${r.fuelPct ?? '—'}%</td>
+      <td>${r.notes ? escapeHtml(r.notes) : ''}</td>
+    </tr>`).join('');
+  win.document.write(`<!DOCTYPE html><html><head><title>Orbital Forge Standings</title><style>
+    body{font-family:Segoe UI,Arial,sans-serif;color:#111;padding:28px}
+    h1{font-size:22px;margin:0} h2{font-size:13px;font-weight:400;color:#555;margin:4px 0 18px}
+    table{width:100%;border-collapse:collapse;font-size:12px}
+    th{text-align:left;border-bottom:2px solid #111;padding:7px 6px;font-size:10px;text-transform:uppercase;letter-spacing:.08em}
+    td{border-bottom:1px solid #ddd;padding:7px 6px;vertical-align:top}
+    small{color:#666}
+  </style></head><body>
+    <h1>Orbital Forge · Official Standings</h1>
+    <h2>${escapeHtml(data.mission.name)} · ${escapeHtml(data.mission.destination)} · ${new Date(data.exportedAt).toLocaleString()}</h2>
+    <table><thead><tr><th>#</th><th>Team / School</th><th>Score</th><th>Result</th><th>Fuel</th><th>Notes</th></tr></thead><tbody>${rows}</tbody></table>
+  </body></html>`);
+  win.document.close();
+  win.focus();
+  setTimeout(() => win.print(), 250);
 }
 
 /* ================================================================ arena 3D */
@@ -665,6 +762,7 @@ function parseSubmission(raw, fileName) {
   return {
     id: `team-${++idCounter}-${Date.now().toString(36)}`,
     team,
+    school: String(raw.school || '').slice(0, 40),
     fileName,
     missionId: raw.missionId || '',
     missionName: raw.missionName || 'Submission',
@@ -744,7 +842,7 @@ function renderTeams() {
         <span class="avatar">${escapeHtml(initials)}</span>
         <span class="info">
           <b>${escapeHtml(team.team)}</b>
-          <span>${roomMismatch(team) ? '⚠ other room · ' : ''}${escapeHtml(team.missionName)} · ${team.stats.stages.length} stages</span>
+          <span>${team.school ? escapeHtml(team.school) + ' · ' : ''}${roomMismatch(team) ? '⚠ other room · ' : ''}${escapeHtml(team.missionName)} · ${team.stats.stages.length} stages</span>
         </span>
         <span class="score-chip ${r ? '' : 'pending'}">${r ? r.score : (team.running ? '···' : '—')}</span>
       </button>`;
@@ -772,6 +870,7 @@ function selectTeam(id) {
   $('#arenaPlaceholder').classList.toggle('is-hidden', !!team);
   $('#runSelectedBtn').disabled = !team;
   $('#previewTeamBtn').disabled = !team;
+  if ($('#teamNotesBtn')) $('#teamNotesBtn').disabled = !team;
   $('#arenaTeam').innerHTML = team
     ? `${escapeHtml(team.team)}<small id="arenaMission">${escapeHtml(team.missionName)}${roomMismatch(team) ? ' · room mismatch' : ''}</small>`
     : 'No team loaded<small id="arenaMission">Import a submission to begin</small>';
@@ -823,7 +922,7 @@ function renderLeaderboard() {
     return `
       <tr data-team="${team.id}" class="${team.id === state.selectedId ? 'active' : ''}" style="cursor:pointer">
         <td class="rank ${has && rank <= 3 ? 'top' + rank : ''}">${has ? String(rank).padStart(2, '0') : '—'}</td>
-        <td class="team-name">${escapeHtml(team.team)}<small>${escapeHtml(team.missionName || 'submission')}</small></td>
+        <td class="team-name">${escapeHtml(team.team)}<small>${escapeHtml(team.school ? team.school + ' · ' : '')}${escapeHtml(team.missionName || 'submission')}</small></td>
         <td class="col-status ${status[1]}" title="${escapeHtml(r?.outcome || '')}">${status[0]}${failureTag(r)}</td>
         <td class="points" title="${escapeHtml(r?.breakdown ? `Objectives ${r.breakdown.objectives} · Milestones ${r.breakdown.milestones} · Fuel ${r.breakdown.fuel} · Safe ${r.breakdown.safe} · Budget −${r.breakdown.budgetPenalty} · Burn-up −${r.breakdown.burnPenalty}` : '')}">${has ? r.score : '—'}<small>/1000</small></td>
         <td class="num">${has ? `${r.fuelPct.toFixed(1)}%` : '—'}</td>
@@ -1190,6 +1289,70 @@ function bindTeams() {
   $('#evalAllBtn').addEventListener('click', evaluateAll);
 }
 
+/* -------------------------------------------- exports, notes, backup, fullscreen */
+function openNotesModal() {
+  const team = getSelectedTeam();
+  if (!team) return;
+  $('#notesTeam').textContent = team.school ? `${team.team} · ${team.school}` : team.team;
+  $('#notesInput').value = team.notes || '';
+  $('#notesModal').classList.remove('is-hidden');
+  setTimeout(() => $('#notesInput').focus(), 40);
+  refreshIcons();
+}
+
+function bindJudgeTools() {
+  $('#exportResultsBtn')?.addEventListener('click', exportResultsJSON);
+  $('#exportCsvBtn')?.addEventListener('click', exportResultsCSV);
+  $('#printResultsBtn')?.addEventListener('click', printResults);
+
+  $('#backupJudgeBtn')?.addEventListener('click', () => {
+    const data = collectJudgeDraft();
+    data.schema = 'orbital-forge/judge-backup/v1';
+    downloadJSON(`orbital-forge-backup-${Date.now()}.json`, data);
+    toast('Competition backup exported.', 'ok');
+  });
+  $('#restoreJudgeBtn')?.addEventListener('click', () => $('#restoreJudgeFile').click());
+  $('#restoreJudgeFile')?.addEventListener('change', async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const data = JSON.parse(await file.text());
+      if (!data || data.v !== DRAFT_VERSION) throw new Error('unsupported backup format');
+      state.teams = [];
+      state.selectedId = null;
+      applyJudgeDraft(data);
+      fillRoomForm(state.mission);
+      renderTeams();
+      renderLeaderboard();
+      updateTeamCounts();
+      if (state.teams.length) selectTeam(state.teams[0].id);
+      scheduleJudgeDraftSave();
+      toast(`Backup restored · ${state.teams.length} team(s).`, 'ok');
+    } catch (err) {
+      toast(`Restore failed: ${err.message}`, 'bad');
+    }
+  });
+
+  $('#judgeFullscreenBtn')?.addEventListener('click', () => {
+    if (document.fullscreenElement) document.exitFullscreen?.();
+    else document.documentElement.requestFullscreen?.();
+  });
+
+  $('#teamNotesBtn')?.addEventListener('click', openNotesModal);
+  $('#notesCancel')?.addEventListener('click', () => $('#notesModal').classList.add('is-hidden'));
+  $('#notesModal')?.addEventListener('click', (e) => { if (e.target === $('#notesModal')) $('#notesModal').classList.add('is-hidden'); });
+  $('#notesSave')?.addEventListener('click', () => {
+    const team = getSelectedTeam();
+    if (team) {
+      team.notes = $('#notesInput').value.trim();
+      scheduleJudgeDraftSave();
+      toast('Judge notes saved.', 'ok');
+    }
+    $('#notesModal').classList.add('is-hidden');
+  });
+}
+
 /* ================================================================== render */
 let last = performance.now();
 async function loop(now) {
@@ -1222,6 +1385,7 @@ function init() {
   arenaView.setDestination(state.mission.destination);
   initCountdown();
   bindTeams();
+  bindJudgeTools();
   renderTeams();
   renderLeaderboard();
   updateTeamCounts();

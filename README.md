@@ -20,6 +20,10 @@ Serve the folder over HTTP (ES modules and `fetch` will not work from
 `file://`):
 
 ```bash
+# Windows: double-click start.bat (uses Node or Python automatically)
+# or manually:
+node serve.mjs          # bundled zero-dependency server, port 8080
+
 # Python 3
 python -m http.server 8000
 
@@ -177,9 +181,17 @@ reaching the default 100 km orbit with roughly 13% propellant remaining.
 ```
 /
 ├── index.html            Portal / role selection
+├── rules.html            Competition handbook (categories, rules, scoring)
 ├── tutorial.html         Flight School: interactive field manual & help
 ├── student.html          VAB, Blockly, 3D launch studio
+├── train.html            Practice Sandbox with guided spotlight tour
 ├── judge.html            Mission room, imports, arena, leaderboard
+├── display.html          Projector / spectator live standings
+├── checkin.html          Submission check-in desk (validation receipts)
+├── certificates.html     Printable participation & award certificates
+├── debrief.html          Per-team post-flight report
+├── serve.mjs             Zero-dependency static server
+├── start.bat             One-click launcher (Node or Python)
 ├── css/
 │   └── styles.css        Theme, layout, HUD, responsive rules (all custom CSS)
 ├── assets/
@@ -191,9 +203,13 @@ reaching the default 100 km orbit with roughly 13% propellant remaining.
 │   ├── modelLoader.js    Procedural 3D meshes + optional GLB overrides
 │   ├── blocklySetup.js   Custom blocks, toolbox, compiler, async runner
 │   ├── sfx.js            Procedural Web Audio sound effects
+│   ├── countdown.js      Reusable 10→0 launch countdown HUD
 │   ├── studentApp.js     Student orchestration + flight loop
 │   ├── judgeApp.js       Judge orchestration + evaluation
+│   ├── checkinApp.js     Submission validation for the check-in desk
+│   ├── trainTour.js      Guided spotlight tour for the practice lab
 │   └── tutorialI18n.js   English ⇄ Myanmar dictionary for the tutorial
+├── library/              Offline Three.js, Blockly and Lucide (see README.txt)
 └── models/
     ├── manifest.json     Optional GLB override list (empty by default)
     └── README.md         Optional GLB asset naming/conventions
