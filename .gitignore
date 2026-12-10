@@ -1,0 +1,16 @@
+# Dependencies
+node_modules/
+
+# Runtime competition data (kept locally on the host machine)
+data/competition_state.json
+data/competition_state.json.tmp
+
+# Logs and temp files
+*.log
+logs/
+npm-debug.log*
+
+# OS junk
+.DS_Store
+Thumbs.db
+desktop.ini

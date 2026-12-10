@@ -15,6 +15,7 @@ import {
 } from './modelLoader.js';
 import { playExplosion, toggleMuted, isMuted } from './sfx.js';
 import { Countdown } from './countdown.js';
+import { publishMission, publishLeaderboard, publishBroadcast, onSyncState } from './syncClient.js';
 import { createHeadlessWorkspace, makeRunner, starterProgram } from './blocklySetup.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -1000,6 +1001,7 @@ function beginJudgeRun() {
   state.runner = makeRunner(createHeadlessWorkspace(team.program), state.sim);
   setEvalStatus(`Running ${team.team}…`, true);
   arenaView.setCameraMode('follow');
+  publishBroadcast({ teamName: team.team, status: 'running', startedAt: new Date().toISOString() });
   state.sim.launch();
   state.runner.start();
   updateArenaHud();
@@ -1033,6 +1035,8 @@ function finalizeAnimatedRun() {
   renderLeaderboard();
   renderTeams();
   scheduleJudgeDraftSave();
+  publishScores();
+  publishBroadcast(null);
   toast(`${team?.team || 'Team'}: ${result.completed ? 'mission complete' : 'mission failed'} — ${result.score}/1000`, result.completed ? 'ok' : 'bad');
 }
 
@@ -1098,8 +1102,55 @@ async function evaluateAll() {
   toast(`Field evaluation complete: ${teams.length} flights scored.`, 'ok');
   updateArenaHud();
   scheduleJudgeDraftSave();
+  publishScores();
   // Headless runs do not drive the 3D anchor; return the camera to the pad.
   arenaView?.snapCamera();
+}
+
+/* =============================================================== LAN sync */
+const importedSyncSubmissions = new Set();
+
+/** Import rockets that teams submitted over Wi-Fi. */
+function handleSyncState(s) {
+  if (!s?.teams) return;
+  for (const t of s.teams) {
+    if (!t.submissionData) continue;
+    const key = `${t.teamName}|${t.submittedAt || ''}`;
+    if (importedSyncSubmissions.has(key)) continue;
+    importedSyncSubmissions.add(key);
+    try {
+      const team = parseSubmission(t.submissionData, `${t.teamName}_submission.json`);
+      if (t.school) team.school = t.school;
+      const existing = state.teams.findIndex((x) => x.team.toLowerCase() === team.team.toLowerCase());
+      if (existing >= 0) state.teams.splice(existing, 1, team);
+      else state.teams.push(team);
+      renderTeams();
+      renderLeaderboard();
+      updateTeamCounts();
+      if (!state.selectedId) selectTeam(team.id);
+      scheduleJudgeDraftSave();
+      toast(`Wi-Fi submission received: ${team.team}`, 'ok');
+    } catch (err) {
+      toast(`Could not import ${t.teamName}: ${err.message}`, 'bad');
+    }
+  }
+}
+
+/** Push the current standings to every connected screen. */
+function publishScores() {
+  const entries = state.teams
+    .filter((t) => t.result)
+    .map((t) => ({
+      teamName: t.team,
+      missionSuccess: t.result.completed,
+      milestonesCompleted: Math.round((t.lastSim?.milestoneRatio || 0) * 100),
+      fuelRemaining: t.result.fuelPct,
+      flightTime: t.result.flightTime,
+      landingSpeed: t.result.touchdownSpeed,
+      totalScore: t.result.score,
+      failureReason: t.result.failureLabel || t.result.outcome || ''
+    }));
+  if (entries.length) publishLeaderboard(entries);
 }
 
 /* ==================================================================== HUD */
@@ -1216,6 +1267,11 @@ function bindMissionActions() {
   };
   $('#exportMissionBtn').addEventListener('click', exportRoom);
   $('#exportMissionBtn2').addEventListener('click', exportRoom);
+  $('#publishMissionBtn')?.addEventListener('click', async () => {
+    state.mission = readRoom();
+    await publishMission(state.mission);
+    toast('Mission room published to the LAN.', 'ok');
+  });
   $('#resetRoomBtn').addEventListener('click', () => {
     state.mission = defaultMission();
     fillRoomForm(state.mission);
@@ -1392,6 +1448,7 @@ function init() {
   if (state.teams.length) selectTeam(state.teams[0].id);
   setEvalStatus('Idle · select a team');
   refreshIcons();
+  onSyncState(handleSyncState);
   if (judgeDraftRestored) setTimeout(() => toast('Draft restored automatically', ''), 500);
   requestAnimationFrame(loop);
 }

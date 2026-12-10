@@ -2428,3 +2428,47 @@ body.tour-open { overflow: hidden; }
 [data-theme="light"] .tutorial-toc { background: linear-gradient(180deg, #ffffff, #f2f7fc); }
 [data-theme="light"] .blockly-bar { background: rgba(255, 255, 255, 0.82); }
 [data-theme="light"] .epoch-placeholder { border-color: var(--line); }
+
+/* ================================================ LAN sync badge + panel */
+.lan-badge {
+  display: inline-flex; align-items: center; gap: 7px;
+  height: 30px; padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: rgba(8, 18, 30, 0.55);
+  color: var(--muted);
+  font-family: var(--font-mono); font-size: 8.5px; letter-spacing: 0.12em; text-transform: uppercase;
+  transition: 0.15s;
+}
+.lan-badge:hover { border-color: var(--line-strong); color: var(--text); }
+.lan-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--amber); box-shadow: 0 0 8px var(--amber); }
+.lan-badge.online .lan-dot { background: var(--teal); box-shadow: 0 0 8px var(--teal); }
+.lan-badge.online { color: var(--teal); border-color: rgba(46, 230, 184, 0.3); }
+.lan-badge.offline { color: var(--amber); border-color: rgba(255, 181, 69, 0.25); }
+@media (max-width: 900px) { .lan-badge .lan-text { display: none; } .lan-badge { padding: 0 8px; } }
+
+.lan-panel-backdrop { position: fixed; inset: 0; z-index: 140; display: grid; place-items: center; padding: 18px; background: rgba(2, 6, 11, 0.66); backdrop-filter: blur(8px); }
+.lan-panel { width: min(760px, 100%); max-height: min(78vh, 720px); display: flex; flex-direction: column; border: 1px solid var(--line-strong); border-radius: var(--radius); background: linear-gradient(160deg, #0b1828, #060d17); box-shadow: var(--shadow); overflow: hidden; }
+.lan-panel-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 14px 16px; border-bottom: 1px solid var(--line); }
+.lan-panel-head b { font-size: 15px; display: block; }
+.lan-panel-head span { font-family: var(--font-mono); font-size: 8.5px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--faint); }
+.lan-panel-body { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; padding: 16px; overflow-y: auto; }
+.lan-panel-body h4 { display: flex; justify-content: space-between; font-family: var(--font-mono); font-size: 9px; letter-spacing: 0.16em; text-transform: uppercase; color: var(--faint); margin-bottom: 8px; }
+.lan-team-list, .lan-lb { display: flex; flex-direction: column; gap: 5px; }
+.lan-team, .lan-lb-row { display: flex; align-items: center; gap: 9px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: rgba(10, 22, 36, 0.55); }
+.lan-team-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--faint); flex: none; }
+.lan-team-dot.online { background: var(--teal); box-shadow: 0 0 7px var(--teal); }
+.lan-team-dot.building { background: var(--cyan); }
+.lan-team-dot.testing { background: var(--amber); }
+.lan-team-dot.submitted { background: var(--violet); }
+.lan-team-info, .lan-lb-info { flex: 1; min-width: 0; }
+.lan-team-info b, .lan-lb-info b { display: block; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lan-team-info small, .lan-lb-info small { display: block; color: var(--faint); font-family: var(--font-mono); font-size: 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lan-team-status { font-family: var(--font-mono); font-size: 7.5px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--cyan-soft); }
+.lan-lb-rank { font-family: var(--font-mono); font-size: 10px; color: var(--faint); }
+.lan-lb-score { font-family: var(--font-mono); font-size: 15px; color: var(--cyan-soft); }
+@media (max-width: 720px) { .lan-panel-body { grid-template-columns: 1fr; } }
+
+[data-theme="light"] .lan-badge { background: rgba(255, 255, 255, 0.7); }
+[data-theme="light"] .lan-panel { background: linear-gradient(160deg, #ffffff, #eef4f9); }
+[data-theme="light"] .lan-team, [data-theme="light"] .lan-lb-row { background: rgba(255, 255, 255, 0.7); }

@@ -152,6 +152,31 @@ fuel, then shorter flight time, then lower touchdown speed.
 
 ---
 
+## LAN competition server (multi-device)
+
+For an event with several laptops on one Wi-Fi network, run the bundled server:
+
+```bash
+npm install      # once
+npm start        # or: node server.js
+```
+
+It serves the simulator and synchronizes state at `http://<your-wifi-ip>:3000/`
+(the Wi-Fi address is printed on startup). Judge consoles, student laptops and
+projector screens all see the same mission room, team check-ins, Wi-Fi
+submissions and leaderboard. State is persisted to
+`data/competition_state.json`, so a server restart never loses the competition.
+
+- REST API: `GET /api/state`, `POST /api/mission`, `/api/checkin`,
+  `/api/team-status`, `/api/submit`, `/api/leaderboard`, `/api/broadcast`,
+  `/api/reset`; live updates are pushed over WebSocket (`STATE_SYNC`).
+- Every page shows a **LAN Synced** badge when connected (click it for the shared
+  Live Standings & Teams panel).
+- Without the server every page still works offline with `localStorage` and
+  JSON import/export - the badge then reads **Offline Mode**.
+
+---
+
 ## Physics model
 
 `js/physics.js` is a pure ES module (no DOM) and can be imported from Node for

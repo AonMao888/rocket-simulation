@@ -16,6 +16,7 @@ import {
 } from './modelLoader.js';
 import { playExplosion, toggleMuted, isMuted } from './sfx.js';
 import { Countdown } from './countdown.js';
+import { checkInTeam, setTeamStatus, submitRocket, onSyncState } from './syncClient.js';
 import {
   createWorkspace, createHeadlessWorkspace, starterProgram, makeRunner,
   serializeWorkspace, workspaceXml, resizeWorkspace, loadProgram
@@ -1445,6 +1446,7 @@ function startFlight() {
   clearExplosions(flightView.scene);
 
   pendingLaunchStats = stats;
+  if (activeTeamName()) setTeamStatus(activeTeamName(), 'Testing');
   launchCountdown.start();
 }
 
@@ -1500,6 +1502,7 @@ function onFlightFinished() {
     banner.classList.toggle('is-hidden', ok);
     if (!ok) $('#failureReason').textContent = sim.outcome || 'Unknown anomaly.';
   }
+  if (activeTeamName()) setTeamStatus(activeTeamName(), 'Online');
   refreshIcons();
   updateHud();
 }
@@ -1666,13 +1669,12 @@ function requestExport() {
 }
 
 /* ================================================================== export */
-function exportSubmission() {
-  const team = safeName($('#teamName').value || state.team);
+function buildSubmissionPayload() {
   const stats = state.stats || buildRocketStats(state.parts, state.engine, state.mission);
   const ws = state.ws || state.headlessWs;
   const program = ws ? serializeWorkspace(ws) : starterProgram();
   const xml = ws ? workspaceXml(ws) : '';
-  const payload = {
+  return {
     schema: 'orbital-forge/submission/v1',
     team: $('#teamName').value.trim() || 'Team',
     school: $('#schoolName')?.value.trim() || '',
@@ -1702,11 +1704,39 @@ function exportSubmission() {
     },
     exportedAt: new Date().toISOString()
   };
-  downloadJSON(`${team}_submission.json`, payload);
+}
+
+function exportSubmission() {
+  const team = safeName($('#teamName').value || state.team);
+  downloadJSON(`${team}_submission.json`, buildSubmissionPayload());
   toast(`Submission exported: ${team}_submission.json`, 'ok');
 }
 
+/** Send the rocket + program straight to the judge over the LAN. */
+async function submitToJudge() {
+  if (!teamNameIsValid()) { openTeamModal(); return; }
+  const payload = buildSubmissionPayload();
+  await submitRocket(payload.team, payload);
+  toast(`Sent to the judge over Wi-Fi: ${payload.team}`, 'ok');
+}
+
 /* ================================================================== import */
+/** Apply a mission room from a file, the LAN sync or the default room. */
+function applyMission(raw, sourceLabel = 'Mission', opts = {}) {
+  state.mission = normalizeMission(raw);
+  renderMissionUi();
+  if (state.runner) { state.runner.abort(); state.runner = null; }
+  state.sim = null;
+  state.resultShown = false;
+  $('#resultOverlay').classList.add('is-hidden');
+  if (flightView) prepareFlightScene();
+  revealMissionTab();
+  if (opts.focus) setMode('mission');
+  vabView?.setTargetPlanet(state.mission.destination);
+  scheduleDraftSave();
+  toast(`${sourceLabel}: ${state.mission.name}`, 'ok');
+}
+
 async function importMissionFile(file) {
   try {
     const text = await file.text();
@@ -1714,21 +1744,46 @@ async function importMissionFile(file) {
     if (!raw || typeof raw !== 'object' || (!raw.constraints && !raw.destination)) {
       throw new Error('This file is not a mission room.');
     }
-    state.mission = normalizeMission(raw);
-    renderMissionUi();
-    if (state.runner) { state.runner.abort(); state.runner = null; }
-    state.sim = null;
-    state.resultShown = false;
-    $('#resultOverlay').classList.add('is-hidden');
-    if (flightView) prepareFlightScene();
-    revealMissionTab();
-    setMode('mission');
-    vabView?.setTargetPlanet(state.mission.destination);
-    scheduleDraftSave();
-    toast(`Mission loaded: ${state.mission.name}`, 'ok');
+    applyMission(raw, 'Mission loaded', { focus: true });
   } catch (err) {
     toast(`Mission import failed: ${err.message}`, 'bad');
   }
+}
+
+/* =============================================================== LAN sync */
+let lanSyncReady = false;
+let lastSyncedMissionKey = '';
+let checkinTimer = null;
+
+function missionSyncKey(m) {
+  return m ? `${m.id || ''}|${m.name || ''}|${m.createdAt || ''}|${m.publishedAt || ''}` : '';
+}
+
+/** Receive mission rooms published by the judge console. */
+function handleSyncState(s) {
+  const wasReady = lanSyncReady;
+  lanSyncReady = true;
+  const m = s?.activeMission;
+  if (!m || state.sim?.isFlying) return;
+  const key = missionSyncKey(m);
+  if (!key || key === lastSyncedMissionKey) return;
+  lastSyncedMissionKey = key;
+  applyMission(m, 'Mission room synced', { focus: wasReady });
+}
+
+function activeTeamName() {
+  const name = ($('#teamName').value || '').trim();
+  return name && !TEAM_PLACEHOLDERS.includes(name.toLowerCase()) ? name : '';
+}
+
+/** Announce this team on the LAN roster (debounced while typing). */
+function scheduleCheckin() {
+  clearTimeout(checkinTimer);
+  checkinTimer = setTimeout(() => {
+    const name = activeTeamName();
+    if (!name) return;
+    checkInTeam({ teamName: name, school: ($('#schoolName')?.value || '').trim(), status: 'Online' });
+  }, 900);
 }
 
 /* ==================================================================== boot */
@@ -1740,6 +1795,7 @@ function bindEvents() {
       state.school = e.target.value;
       localStorage.setItem('of.school', state.school);
       scheduleDraftSave();
+      scheduleCheckin();
     });
   }
 
@@ -1763,11 +1819,13 @@ function bindEvents() {
     updateTeamDecal(vabView?.rocket, state.team);
     updateTeamDecal(flightView?.rocket, state.team);
     scheduleDraftSave();
+    scheduleCheckin();
   });
 
   $$('.mode-tab').forEach((tab) => tab.addEventListener('click', () => setMode(tab.dataset.mode)));
 
   $('#exportBtn').addEventListener('click', requestExport);
+  $('#wifiSubmitBtn')?.addEventListener('click', submitToJudge);
   $('#resultExport').addEventListener('click', requestExport);
   $('#teamModalCancel')?.addEventListener('click', closeTeamModal);
   $('#teamModal')?.addEventListener('click', (e) => { if (e.target === $('#teamModal')) closeTeamModal(); });
@@ -1918,6 +1976,9 @@ function init() {
 
   if (window.location.hash === '#launch') setMode('launch');
   refreshIcons();
+
+  onSyncState(handleSyncState);
+  scheduleCheckin();
 
   if (draftRestored) setTimeout(() => toast('Draft restored automatically', ''), 600);
   // Warm the Blockly module without touching the hidden container.
