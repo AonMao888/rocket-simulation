@@ -2171,10 +2171,10 @@ body.tour-open { overflow: hidden; }
 .display-head p { margin-top: 5px; color: var(--muted); font-family: var(--font-mono); font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; }
 .display-clock { text-align: right; }
 .display-clock b { display: block; font-family: var(--font-mono); font-size: clamp(28px, 3vw, 42px); font-weight: 400; color: var(--cyan-soft); }
-.display-clock span { font-family: var(--font-mono); font-size: 8px; letter-spacing: 0.18em; text-transform: uppercase; color: var(--faint); }
+.display-clock span { font-family: var(--font-mono); font-size: 11px; letter-spacing: 0.18em; text-transform: uppercase; color: var(--faint); }
 .display-board { border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; background: rgba(8, 18, 30, 0.6); }
 .display-table { width: 100%; border-collapse: collapse; }
-.display-table th { padding: 12px 16px; text-align: left; font-family: var(--font-mono); font-size: 9px; font-weight: 400; letter-spacing: 0.18em; text-transform: uppercase; color: var(--faint); background: rgba(77, 230, 255, 0.05); border-bottom: 1px solid var(--line); }
+.display-table th { padding: 12px 16px; text-align: left; font-family: var(--font-mono); font-size: 12px; font-weight: 400; letter-spacing: 0.18em; text-transform: uppercase; color: var(--faint); background: rgba(77, 230, 255, 0.05); border-bottom: 1px solid var(--line); }
 .display-table td { padding: 14px 16px; border-bottom: 1px dashed rgba(95, 219, 255, 0.1); font-size: clamp(14px, 1.5vw, 20px); vertical-align: middle; }
 .display-table tbody tr:last-child td { border-bottom: 0; }
 .display-table tr.is-success { background: rgba(46, 230, 184, 0.03); }
@@ -2192,7 +2192,7 @@ body.tour-open { overflow: hidden; }
 .d-status.bad { color: var(--red); }
 .d-status.pending { color: var(--faint); }
 .display-empty { padding: 40px; text-align: center; color: var(--faint); font-family: var(--font-mono); }
-.display-foot { display: flex; justify-content: space-between; gap: 14px; flex-wrap: wrap; margin-top: 14px; font-family: var(--font-mono); font-size: 9px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--faint); }
+.display-foot { display: flex; justify-content: space-between; gap: 14px; flex-wrap: wrap; margin-top: 14px; font-family: var(--font-mono); font-size: 11px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--faint); }
 
 /* ============================================================ check-in */
 .checkin-card { display: flex; flex-direction: column; gap: 8px; }

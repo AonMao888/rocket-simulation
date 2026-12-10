@@ -152,6 +152,27 @@ fuel, then shorter flight time, then lower touchdown speed.
 
 ---
 
+## React console (migration in progress)
+
+The UI is being migrated to **React 19 + Vite** using the strangler pattern:
+
+- The React app lives in `web/` (`src/pages`, `src/components`, `src/hooks`) and
+  builds into `react-dist/`, which `server.js` serves at **`/app`**.
+- Fully converted to React: the portal, the competition handbook, the display
+  screen and the shared shell (LAN badge + standings panel, theme toggle).
+- The heavy Three.js/Blockly pages (Studio, Judge, Practice, Flight School,
+  Check-in, Certificates, Debrief) are embedded through the `/studio`, `/judge`,
+  `/train`, `/tutorial`, `/checkin`, `/certificates` and `/debrief` routes until
+  their engines are refactored into React components.
+
+```bash
+npm run dev     # Vite dev server on :5173 (proxies /api to :3000)
+npm run build   # production build into react-dist/
+npm start       # LAN server -> http://localhost:3000/app
+```
+
+---
+
 ## LAN competition server (multi-device)
 
 For an event with several laptops on one Wi-Fi network, run the bundled server:

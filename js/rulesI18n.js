@@ -70,7 +70,7 @@
     'Equipment & software': 'ကိရိယာနှင့် ဆော့ဖ်ဝဲ',
     'Machines': 'ကွန်ပျူတာများ',
     'Any laptop with a modern browser (Chrome, Edge, Firefox, Safari) and a mouse. Tablets work with touch.':
-      'Chrome၊ Edge၊ Firefox၊ Safari ကဲ့သို့ ခေတ်မီ ဘရောက်ဇာနှင့် မောက်စ်ပါသော လက်တော့ပ်မည်သည့်ခုမဆို ရသည်။ တက်ဘလက်များကို ထိနှိပ်ဖြင့် အသုံးပြုနိုင်သည်။',
+      'Chrome၊ Edge၊ Firefox၊ Safari ကဲ့သို့ ခေတ်မီ ဘရောက်ဇာနှင့် မောက်စ်ပါသော လက်တော့ပ်ဘယ်နှခုမဆို ရသည်။ တက်ဘလက်များကို ထိနှိပ်ဖြင့် အသုံးပြုနိုင်သည်။',
     'Offline': 'အော့ဖ်လိုင်း',
     'The simulator is fully offline: no internet is needed during the event.': 'သရုပ်ပြစနစ်သည် အပြည့်အဝ အော့ဖ်လိုင်း ဖြစ်သည်- ပွဲအတွင်း အင်တာနက် မလိုပါ။',
     'Submission files': 'တင်သွင်းမှု ဖိုင်များ',

@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Orbital Forge · React Console</title>
+  <meta name="description" content="React console for the Orbital Forge rocket engineering competition." />
+  <link rel="icon" href="data:," />
+  <script>
+    // Apply the saved theme before the first paint (same key as the legacy pages).
+    try {
+      const t = localStorage.getItem('of.theme');
+      document.documentElement.dataset.theme = t === 'light' ? 'light' : 'dark';
+    } catch { /* storage may be blocked */ }
+  </script>
+</head>
+<body class="react-body">
+  <div id="root"></div>
+  <script type="module" src="/src/main.jsx"></script>
+</body>
+</html>

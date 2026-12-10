@@ -1,6 +1,9 @@
 # Dependencies
 node_modules/
 
+# Generated React build (npm run build)
+react-dist/
+
 # Runtime competition data (kept locally on the host machine)
 data/competition_state.json
 data/competition_state.json.tmp

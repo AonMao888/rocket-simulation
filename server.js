@@ -118,6 +118,8 @@ app.use((req, res, next) => {
   if (req.method === 'OPTIONS') return res.sendStatus(204);
   next();
 });
+// Built React console (npm run build -> react-dist, served at /app)
+app.use('/app', express.static(path.join(__dirname, 'react-dist')));
 app.use(express.static(__dirname, { extensions: ['html'] }));
 
 app.get('/api/state', (req, res) => res.json({ ok: true, state }));
