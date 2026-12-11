@@ -222,10 +222,26 @@ function lanAddresses() {
 }
 
 await loadState();
+
+server.on('error', (err) => {
+  if (err.code === 'EADDRINUSE') {
+    console.error('');
+    console.error(`  Port ${PORT} is already in use.`);
+    console.error('  Stop the other server, or start this one on another port:');
+    console.error('    PowerShell:  $env:PORT=3001; npm start');
+    console.error('    Command prompt:  set PORT=3001 && npm start');
+    console.error('');
+  } else {
+    console.error('Server error:', err);
+  }
+  process.exit(1);
+});
+
 server.listen(PORT, HOST, () => {
   console.log('');
   console.log('  ORBITAL FORGE - LAN competition server');
   console.log(`  Local:   http://localhost:${PORT}/`);
+  console.log(`  React console: http://localhost:${PORT}/app/`);
   for (const { name, address } of lanAddresses()) {
     console.log(`  Wi-Fi:   http://${address}:${PORT}/   (${name})`);
   }
